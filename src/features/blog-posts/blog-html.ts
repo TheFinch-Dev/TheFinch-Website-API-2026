@@ -1,6 +1,6 @@
 import sanitize from 'sanitize-html';
 import { parseDocument } from 'htmlparser2';
-import { safeLink } from './blog-validation.ts';
+import { safeTextLink } from './blog-validation.ts';
 import { blogMedia } from './blog-media.ts';
 import { AccessError } from '../../lib/errors.ts';
 import { messages } from '../../lib/messages.ts';
@@ -18,10 +18,10 @@ export function sanitizeCustomHtml(input:string){
   if(!approvedHtmlTags.includes(node.name))removed=true;
   for(const key of Object.keys(node.attribs)){if(!({a:['href','rel'],img:['src','alt'],td:['colspan','rowspan'],th:['colspan','rowspan','scope'],ol:['start'],details:['open']} as Record<string,string[]>)[node.name]?.includes(key))removed=true;}
  }}
- const html=sanitize(input,{allowedTags:approvedHtmlTags,allowedAttributes:{a:['href','rel'],img:['src','alt'],td:['colspan','rowspan'],th:['colspan','rowspan','scope'],ol:['start'],details:['open']},allowedSchemes:['https'],allowProtocolRelative:false,nonTextTags:['script','style','textarea','option','iframe','object','embed','template'],
+ const html=sanitize(input,{allowedTags:approvedHtmlTags,allowedAttributes:{a:['href','rel'],img:['src','alt'],td:['colspan','rowspan'],th:['colspan','rowspan','scope'],ol:['start'],details:['open']},allowedSchemes:['https','mailto'],allowProtocolRelative:false,nonTextTags:['script','style','textarea','option','iframe','object','embed','template'],
   transformTags:{
    h1:()=>{removed=true;return{tagName:'h2',attribs:{}};},
-   a:(_tag,attrs)=>{const href=attrs.href&&safeLink.safeParse(attrs.href).success?attrs.href:undefined;if(attrs.href&&!href)removed=true;return{tagName:'a',attribs:{...(href?{href}:{}),rel:'noopener noreferrer'}};},
+   a:(_tag,attrs)=>{const href=attrs.href&&safeTextLink.safeParse(attrs.href).success?attrs.href:undefined;if(attrs.href&&!href)removed=true;return{tagName:'a',attribs:{...(href?{href}:{}),rel:'noopener noreferrer'}};},
    '*':(tag,attrs)=>{const next={...attrs};for(const key of['colspan','rowspan','start'])if(next[key]&&!/^(?:[1-9]|1[0-9]|20)$/.test(next[key])){delete next[key];removed=true;}if(next.scope&&!['row','col','rowgroup','colgroup'].includes(next.scope)){delete next.scope;removed=true;}return{tagName:tag,attribs:next};},
   },
   exclusiveFilter:frame=>{if(frame.tag==='img'&&!blogMedia.some(media=>media.src===frame.attribs.src)){removed=true;return true;}return false;},

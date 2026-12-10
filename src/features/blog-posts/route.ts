@@ -3,7 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { AccessError } from "../../lib/errors.ts";
 import { messages } from "../../lib/messages.ts";
 import { readJsonBody } from "../../lib/json-body.ts";
-import { listBlog, getBlog, saveBlogDraft, changeBlog, listCategories, createCategory } from "./service.ts";
+import { listBlog, getBlog, privateBlog, saveBlogDraft, changeBlog, listCategories, createCategory } from "./service.ts";
 import { previewBlog, previewDesign, listDesigns, getDesign, saveDesign, designImpact, publishDesign } from "./blog-designs.ts";
 import { publicBlog } from "./service.ts";
 import { listTaxonomy,reorderPosts } from './blog-management.ts';
@@ -16,6 +16,7 @@ export async function blogRoute(request: IncomingMessage, url: URL, userId: stri
   const body = () => readJsonBody(request.iterator({ destroyOnReturn: false }), request.headers["content-type"], 262144);
   if(path.length===1&&path[0]==='html-preview'&&request.method==='POST')return{status:200,body:await previewHtml(userId,await body())};
   if(path.length===1&&path[0]==='import-preview'&&request.method==='POST')return{status:200,body:await previewImport(userId,await body())};
+  if(path.length===2&&path[0]==='private'&&request.method==='GET')return{status:200,body:await privateBlog(userId,path[1])};
   if(path.length===1&&path[0]==='reorder'&&request.method==='POST')return{status:200,body:await reorderPosts(userId,await body())};
   if(path.length===2&&path[0]==='taxonomy'&&['categories','tags'].includes(path[1])&&request.method==='GET')return{status:200,body:await listTaxonomy(userId,path[1] as 'categories'|'tags',Object.fromEntries(url.searchParams))};
   if (path[0] === "preview" && path.length === 1 && request.method === "POST") return { status: 200, body: await previewBlog(userId, await body()) };

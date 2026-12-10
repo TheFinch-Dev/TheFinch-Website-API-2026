@@ -1,5 +1,3 @@
-import {mkdir,opendir,readFile,writeFile,unlink} from 'node:fs/promises';
-import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {db} from '../../lib/db.ts';
@@ -11,7 +9,7 @@ import {blogMedia} from './blog-media.ts';
 import {enforceRateLimit} from '../../lib/rate-limit.ts';
 import {renderBlog} from './blog-render.ts';
 import {blogContent} from './blog-validation.ts';
-const root=()=>process.env.BLOG_MEDIA_ROOT??join(process.cwd(),'.local','cms-uploads');
+import {mediaStorage} from './blog-media-storage.ts';
 export const uploadId=/^upload-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const metadata=z.object({id:z.string().regex(uploadId),src:z.string(),label:z.string().max(160),mime:z.enum(['image/png','image/jpeg','image/webp']),createdAt:z.string()});
 export function decodeImage(raw:unknown){
@@ -24,20 +22,32 @@ export function decodeImage(raw:unknown){
  return{bytes,mime,label:input.filename};
 }
 async function uploads(){
- await mkdir(root(),{recursive:true});const items:z.infer<typeof metadata>[]=[];
+ const store=mediaStorage(),items:z.infer<typeof metadata>[]=[];
  // shortcut: this local gallery holds 1,000 uploads; use indexed object storage before increasing capacity.
- const directory=await opendir(root());for await(const file of directory){if(!file.isFile()||!file.name.endsWith('.json')||!uploadId.test(file.name.slice(0,-5)))continue;if(items.length>=1000)break;items.push(metadata.parse(JSON.parse(await readFile(join(root(),file.name),'utf8'))));}return items;
+ for(const id of await store.list()){if(!uploadId.test(id))continue;if(items.length>=1000)break;items.push(metadata.parse(JSON.parse((await store.metadata(id)).toString('utf8'))));}return items;
 }
 export async function listMedia(userId:string){await requirePermission(db,userId,'cms.blog.read');return{items:[...(await uploads()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,25),...blogMedia]};}
 export async function uploadMedia(userId:string,raw:unknown){
  await requirePermission(db,userId,'cms.blog.edit');await enforceRateLimit(db,'blog-upload:'+userId,30);const{bytes,mime,label}=decodeImage(raw);if((await uploads()).length>=1000)throw new AccessError(m.imageGalleryFull,409,'GALLERY_FULL');
  const id='upload-'+randomUUID(),asset=metadata.parse({id,src:'/blog-media/'+id,label,mime,createdAt:new Date().toISOString()});
- await writeFile(join(root(),id),bytes,{flag:'wx'});try{await writeFile(join(root(),id+'.json'),JSON.stringify(asset),{flag:'wx'});}catch(error){await unlink(join(root(),id));throw error;}return asset;
+ await mediaStorage().write(id,bytes,mime,JSON.stringify(asset));return asset;
 }
 export async function readMedia(id:string,credential?:string){
  if(!uploadId.test(id))throw new AccessError(m.notFound,404);const src='/blog-media/'+id;
  const published=await db.$queryRaw<{content:unknown}[]>`SELECT r.content FROM BlogPost p JOIN BlogRevision r ON r.id=p.publishedRevisionId WHERE JSON_SEARCH(r.content,'one',${src}) IS NOT NULL LIMIT 100`;
- const visible=published.some(row=>renderBlog(blogContent.parse(row.content)).includes('src="'+src+'"'));
- if(!visible)await requirePermission(db,await sessionUserId(credential),'cms.blog.read');
- try{const asset=metadata.parse(JSON.parse(await readFile(join(root(),id+'.json'),'utf8')));return new Response(await readFile(join(root(),id)),{headers:{'Content-Type':asset.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')throw new AccessError(m.notFound,404);throw error;}
+ const referencesImage=(value:unknown)=>{
+  const content=blogContent.parse(value);
+  return renderBlog(content).includes(`src="${src}"`)
+   || content.featuredImage?.src===src
+   || content.openGraphImage?.src===src
+   || content.twitterImage?.src===src;
+ };
+ const publicVisible=published.some(row=>referencesImage(row.content));
+ if(!publicVisible){
+  const privateDrafts=await db.$queryRaw<{content:unknown}[]>`SELECT p.draft AS content FROM BlogPost p JOIN WordpressBlogSource s ON s.targetPostId=p.id WHERE p.publishedRevisionId IS NULL AND p.trashedAt IS NULL AND s.sourceSite='thefinch.design' AND s.sourceStatus='private' AND JSON_SEARCH(p.draft,'one',${src}) IS NOT NULL LIMIT 100`;
+  const privateVisible=privateDrafts.some(row=>referencesImage(row.content));
+  if(privateVisible)await sessionUserId(credential);
+  else await requirePermission(db,await sessionUserId(credential),'cms.blog.read');
+ }
+ try{const store=mediaStorage(),asset=metadata.parse(JSON.parse((await store.metadata(id)).toString('utf8')));return new Response(await store.content(id),{headers:{'Content-Type':asset.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')throw new AccessError(m.notFound,404);throw error;}
 }

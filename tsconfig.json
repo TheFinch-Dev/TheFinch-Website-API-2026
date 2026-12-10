@@ -17,8 +17,8 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "rewriteRelativeImportExtensions": true,
-    "rootDir": ".",
-    "outDir": ".api-build",
+    "rootDir": "./src",
+    "outDir": "dist",
     "incremental": false
   },
   "include": [
@@ -27,6 +27,7 @@
   "exclude": [
     "node_modules",
     ".api-build",
+    "dist",
     "src/generated/**",
     "tests/**"
   ]

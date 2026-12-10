@@ -6,6 +6,7 @@ export const safeLink = z.string().max(1000).refine(value => {
   if (/^\/(?!\/)[^\\\s]*$/.test(value)||/^#[a-z][a-z0-9-]*$/.test(value)) return true;
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password && !/[\s\\]/.test(value); } catch { return false; }
 }, m.urlInvalid);
+export const safeTextLink=z.string().max(1000).refine(value=>safeLink.safeParse(value).success||/^mailto:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(value),m.textLinkInvalid);
 export const blogSidebar = z.object({
   visible:z.boolean(),
   social:z.object({visible:z.boolean(),links:z.array(z.object({label:z.string().max(50),url:z.union([z.literal(''),safeLink])}).strict()).max(12)}).strict(),
@@ -15,7 +16,34 @@ export type BlogSidebar = z.infer<typeof blogSidebar>;
 export const defaultBlogSidebar: BlogSidebar = {visible:true,social:{visible:true,links:[{label:'Behance',url:'https://www.behance.net/rrbthe1'},{label:'Dribbble',url:'https://dribbble.com/thefinchdesign'},{label:'LinkedIn',url:'https://www.linkedin.com/company/thefinch-design-studio'},{label:'Instagram',url:'https://www.instagram.com/thefinchdesign'}]},cta:{visible:true,title:'Have a project in mind?',description:'Let’s create something great together.',buttonLabel:'Let’s talk',buttonUrl:'https://thefinch.design/contact-us/'}};
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,192}$/);
 const text = z.string().max(12000, m.textRequired);
-const image = z.object({ src: z.string().max(1000).refine(isImageSource, m.imageInvalid), alt: z.string().max(300, m.imageAlt), caption: z.string().max(500).default(""),unresolvedSource:z.string().max(1000).optional() }).strict();
+const image = z.object({ src: z.string().max(1000).refine(isImageSource, m.imageInvalid), alt: z.string().max(300, m.imageAlt), caption: z.string().max(500).default(""),href:z.union([z.literal(''),safeLink]).optional(),unresolvedSource:z.string().max(1000).optional() }).strict();
+const socialImage = z.object({ src: z.string().max(1000).refine(isImageSource, m.imageInvalid), alt: z.string().max(300, m.imageAlt) }).strict();
+export function validCustomSchemaJson(value: string) {
+  if (!value || value.length > 20000) return false;
+  try {
+    const root: unknown = JSON.parse(value);
+    if (!root || typeof root !== "object" || Array.isArray(root)) return false;
+    const fields = root as Record<string, unknown>, type = fields["@type"], hasType = Object.prototype.hasOwnProperty.call(fields, "@type");
+    if (fields["@context"] !== "https://schema.org") return false;
+    if (!hasType && (!Array.isArray(fields["@graph"]) || !fields["@graph"].length)) return false;
+    if (hasType && !(typeof type === "string" && type.length > 0 || Array.isArray(type) && type.length > 0 && type.every(item => typeof item === "string" && item.length > 0))) return false;
+    let nodes = 0;
+    const safe = (item: unknown, depth: number): boolean => {
+      if (++nodes > 2000 || depth > 12) return false;
+      if (item === null || typeof item === "boolean" || typeof item === "number") return typeof item !== "number" || Number.isFinite(item);
+      if (typeof item === "string") return !/^\s*(?:javascript|data):/i.test(item);
+      if (Array.isArray(item)) return item.length <= 500 && item.every(value => safe(value, depth + 1));
+      if (typeof item !== "object") return false;
+      return Object.entries(item).every(([key, child]) =>
+        !["__proto__", "constructor", "prototype"].includes(key) &&
+        (key !== "@context" || child === "https://schema.org") &&
+        safe(child, depth + 1));
+    };
+    return safe(root, 0);
+  } catch {
+    return false;
+  }
+}
 const paragraph = z.object({ type: z.literal("paragraph"), data: z.object({ text }).strict() });
 const header = z.object({ type: z.literal("header"), data: z.object({ text, level: z.number().int().min(2).max(6) }).strict() });
 const quote = z.object({ type: z.literal("quote"), data: z.object({ text, caption: z.string().max(300).default("") }).strict() });
@@ -65,7 +93,7 @@ export const blogSection = z.object({
   anchor: z.string().max(80).regex(/^(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*)?$/, m.sectionInvalid),
   hidden: z.boolean().default(false),
   shared: z.object({ designId: z.string().min(1).max(40), mode: z.enum(["inherit", "custom"]) }).strict().optional(),
-  columns: z.array(z.object({ id, blocks: z.array(blogBlock).max(150) }).strict()).min(1).max(5),
+  columns: z.array(z.object({ id, blocks: z.array(blogBlock).max(300) }).strict()).min(1).max(5),
 }).strict();
 export const categoryReference = z.object({ id: z.string().min(1).max(40), name: z.string().max(80), slug: z.string().max(100) }).strict();
 const metadata = z.object({
@@ -73,10 +101,13 @@ const metadata = z.object({
   slug: z.string().max(160, m.slugInvalid).regex(/^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/, m.slugInvalid),
   excerpt: z.string().max(600), author: z.string().max(120, m.authorRequired),
   featuredImage: z.union([image, z.null()]), seoTitle: z.string().max(200), metaDescription: z.string().max(320),
-  focusKeyphrase: z.string().max(120).optional(), socialTitle: z.string().max(200).optional(), socialDescription: z.string().max(320).optional(), schemaEnabled: z.boolean().optional(),
+  focusKeyphrase: z.string().max(200).optional(), socialTitle: z.string().max(200).optional(), socialDescription: z.string().max(320).optional(), schemaEnabled: z.boolean().optional(),
+  openGraphTitle: z.string().max(200).optional(), openGraphDescription: z.string().max(320).optional(), openGraphImage: z.union([socialImage, z.null()]).optional(),
+  twitterTitle: z.string().max(200).optional(), twitterDescription: z.string().max(320).optional(), twitterImage: z.union([socialImage, z.null()]).optional(),
+  customSchemaJson: z.string().max(20000).optional(), customSchemaEnabled: z.boolean().optional(),
   sidebarOverride: blogSidebar.optional(),
   categories: z.array(categoryReference).max(20).default([]),
-  tags: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
+  tags: z.array(z.string().trim().min(1).max(50)).max(30).default([]),
   templateId: z.string().min(1).max(40).nullable().default(null),
   templateOverrides: z.array(z.object({ sectionId: z.string().min(1).max(192), section: blogSection.optional(), hidden: z.boolean().optional() }).strict()).max(40).default([]),
   templateOrder: z.array(z.string().min(1).max(192)).max(80).default([]),
@@ -96,10 +127,13 @@ export const versionedBlogContent = metadata.extend({ schemaVersion: z.literal(2
     count += section.columns.reduce((sum, column) => sum + column.blocks.length, 0);
     if (section.columns.some(column => column.blocks.some(block => block.type === "binding"))) context.addIssue({ code: "custom", path: ["sections"], message: m.sectionInvalid });
   }
-  if (count > 150) context.addIssue({ code: "custom", path: ["sections"], message: m.contentInvalid });
+  if (count > 300) context.addIssue({ code: "custom", path: ["sections"], message: m.contentInvalid });
   if (new Set(content.categories.map(category => category.id)).size !== content.categories.length) context.addIssue({ code: "custom", path: ["categories"], message: m.categoryMissing });
+  if (content.customSchemaEnabled && !validCustomSchemaJson(content.customSchemaJson ?? "")) context.addIssue({ code: "custom", path: ["customSchemaJson"], message: m.schemaJsonInvalid });
 });
-const legacyContent = metadata.extend({ schemaVersion: z.literal(1), blocks: z.array(legacyBlock).min(1).max(150) }).strict();
+const legacyContent = metadata.extend({ schemaVersion: z.literal(1), blocks: z.array(legacyBlock).min(1).max(300) }).strict().superRefine((content, context) => {
+  if (content.customSchemaEnabled && !validCustomSchemaJson(content.customSchemaJson ?? "")) context.addIssue({ code: "custom", path: ["customSchemaJson"], message: m.schemaJsonInvalid });
+});
 export const blogContent = z.preprocess(value => typeof value === "object" && value && !("schemaVersion" in value) ? { ...value, schemaVersion: 1 } : value, z.discriminatedUnion("schemaVersion", [versionedBlogContent, legacyContent])).transform((content):z.output<typeof versionedBlogContent> => {
   if (content.schemaVersion === 2) return content;
   const { blocks, schemaVersion: _schemaVersion, ...fields } = content;

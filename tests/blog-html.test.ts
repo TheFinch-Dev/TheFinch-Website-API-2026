@@ -11,6 +11,9 @@ import { db } from '../src/lib/db';
 import { resetTestDatabase,seedTestRoles,testUser } from './data';
 import { createApiServer } from '../src/app/server';
 import { sessionCookie } from './sessions';
+import { parseDocument, DomUtils } from 'htmlparser2';
+
+const countH1 = (html: string) => DomUtils.findAll(node => node.name === 'h1', parseDocument(html).children).length;
 
 test('Custom HTML preserves approved tables and strips executable markup, CSS and unsafe destinations',()=>{
  const input='<h1>Body title</h1><table onclick="alert(1)"><caption>Costs</caption><tr><th scope="col">Item</th><td colspan="2"><strong>Design</strong></td></tr></table><script>alert(1)</script><style>body{display:none}</style><svg onload="alert(1)"></svg><iframe srcdoc="<script>alert(1)</script>"></iframe><a href="javascript&#58;alert(1)" style="color:red">Unsafe</a><a href="https://example.com/path">Safe</a>';
@@ -20,7 +23,7 @@ test('Custom HTML preserves approved tables and strips executable markup, CSS an
 test('imports preview titles, editable blocks and unresolved media without executing or discarding structured tables',()=>{
  const result=convertArticle({source:'<html><head><title>Document title</title></head><body><article><h1>WordPress title</h1><h1>Body heading</h1><p>Hello <strong>reader</strong> <a href="https://example.com">link</a></p><ul><li>One</li><li>Two</li></ul><img src="https://untrusted.example/image.png?secret=redact" alt="Source image"><table><tr><th>Plan</th><td>Basic</td></tr></table><script>bad()</script></article></body></html>',format:'html'});
  assert.equal(result.suggestedTitle,'WordPress title');assert.ok(result.titleBlockId);assert.deepEqual(result.blocks.map(block=>block.type),['header','header','paragraph','list','image','table']);assert.ok(result.blocks.some(block=>block.type==='table'&&block.data.rows[0][0]==='Plan'));assert.ok(result.issues.some(issue=>issue.code==='IMAGE_REVIEW'));assert.ok(!JSON.stringify(result.issues).includes('secret='));assert.ok(!result.fallbackHtml.includes('<h1>'));assert.ok(!result.fallbackWithoutTitle.includes('WordPress title'));
- const content={...emptyBlog(),title:result.suggestedTitle,slug:'wordpress-title',sections:[{...createSection('blank'),columns:[{id:randomUUID(),blocks:result.blocks.filter(block=>block.id!==result.titleBlockId)}]}]};assert.ok(versionedBlogContent.safeParse(content).success);assert.equal((renderBlog(content).match(/<h1>/g)??[]).length,1);
+ const content={...emptyBlog(),title:result.suggestedTitle,slug:'wordpress-title',sections:[{...createSection('blank'),columns:[{id:randomUUID(),blocks:result.blocks.filter(block=>block.id!==result.titleBlockId)}]}]};assert.ok(versionedBlogContent.safeParse(content).success);assert.equal(countH1(renderBlog(content)),1);
  assert.throws(()=>convertArticle({source:'<div>'.repeat(42)+'x'+'</div>'.repeat(42),format:'html'}),/nesting|elements|characters/);
  assert.ok(convertArticle({source:'Plain text <not executable>\n\nSecond paragraph',format:'text'}).blocks.every(block=>block.type==='paragraph'));
  const gallery=convertArticle({source:'<figure><figure><img src="/blog-media/pwa-featured" alt="One"></figure><figure><img src="https://example.com/unresolved.jpg" alt="Two"></figure></figure><ul><li>Outer<ul><li>Inner</li></ul></li></ul>',format:'html'});assert.equal(gallery.blocks.filter(block=>block.type==='image').length,2);assert.ok(gallery.blocks.some(block=>block.type==='list'&&block.data.items.length===2&&block.data.depth?.[1]===1));assert.ok(gallery.issues.some(issue=>issue.code==='LAYOUT_REVIEW'));
@@ -45,7 +48,7 @@ test('safe HTML and import endpoints enforce post actions, report cleanup and bl
   const saved=await request('',editor.id,{content,version:0});assert.equal(saved.status,201);const post=await saved.json();assert.ok(post.warnings.length);const detail=await(await request('/'+post.id,editor.id)).json();assert.ok(!JSON.stringify(detail.draft).includes('<script'));assert.equal((await request('/'+post.id+'/publish',publisher.id,{version:0})).status,409);
   const resolved=blogContent.parse(detail.draft);for(const section of resolved.sections)for(const column of section.columns)for(const block of column.blocks)if(block.type==='image')block.data.src='/blog-media/pwa-featured';
   assert.equal((await request('/'+post.id,editor.id,{content:resolved,version:detail.version},'PUT')).status,200);assert.equal((await request('/'+post.id+'/publish',publisher.id,{version:1})).status,200);
-  const live=await(await fetch(base.replace(/\/blog$/,'/public-blog')+'/imported')).json();assert.ok(live.html.includes('<table>')&&live.html.includes('Retain me'));assert.ok(!live.html.includes('<script'));assert.equal((live.html.match(/<h1>/g)??[]).length,1);
+  const live=await(await fetch(base.replace(/\/blog$/,'/public-blog')+'/imported')).json();assert.ok(live.html.includes('<table>')&&live.html.includes('Retain me'));assert.ok(!live.html.includes('<script'));assert.equal(countH1(live.html),1);
   const invalid=await request('/import-preview',editor.id,{source:'x'.repeat(100001),format:'html'});assert.equal(invalid.status,400);assert.ok((await invalid.json()).validation.source);
  }finally{server.close();await once(server,'close');await resetTestDatabase();await db.$disconnect();}
 });

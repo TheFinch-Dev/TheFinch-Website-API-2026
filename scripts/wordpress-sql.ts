@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+
+type Value=string|number|null;
+export type SqlRow=Record<string,Value>;
+function values(input:string,start:number):Value[][]{
+ const rows:Value[][]=[];let i=start;const skip=()=>{while(i<input.length&&/\s/.test(input[i]))i++;};
+ while(i<input.length){skip();if(input[i]!=='(')break;i++;const row:Value[]=[];
+  while(i<input.length){skip();let value:Value;
+   if(input[i]==="'"){i++;let out='',begin=i,closed=false;while(i<input.length){if(input[i]==='\\'){out+=input.slice(begin,i);i++;assert.ok(i<input.length,'Invalid SQL escape');const c=input[i++];out+=({'0':'\0',b:'\b',n:'\n',r:'\r',t:'\t',Z:'\x1a'} as Record<string,string>)[c]??c;begin=i;}else if(input[i]==="'"){out+=input.slice(begin,i);i++;if(input[i]==="'"){out+="'";i++;begin=i;}else{closed=true;break;}}else i++;}assert.ok(closed,'Unterminated SQL string');value=out;
+   }else{const begin=i;while(i<input.length&&input[i]!==','&&input[i]!==')')i++;const token=input.slice(begin,i).trim();if(token==='NULL')value=null;else if(/^-?\d+(?:\.\d+)?$/.test(token)){value=Number(token);assert.ok(Number.isFinite(value)&&(!Number.isInteger(value)||Number.isSafeInteger(value)),'Unsafe SQL number');}else throw new Error('Unsupported SQL value');}
+   row.push(value);skip();if(input[i]===','){i++;continue;}assert.equal(input[i],')','Invalid SQL row');i++;break;
+  }rows.push(row);skip();if(input[i]===','){i++;continue;}assert.equal(input[i],';','Unterminated SQL insert');return rows;
+ }
+ throw new Error('SQL insert has no values');
+}
+export function parseWordPressTables(sql:string,names:readonly string[]):Record<string,SqlRow[]>{
+ assert.ok(names.length>0&&names.every(name=>/^wp_[a-z_]+$/.test(name)),'Invalid table allowlist');const data:Record<string,SqlRow[]>={};
+ const pattern=new RegExp('^INSERT INTO `('+names.join('|')+')` \\(([^\\n]+)\\) VALUES\\s*\\n','gm');let match:RegExpExecArray|null;
+ while((match=pattern.exec(sql))){const columns=[...match[2].matchAll(/`([^`]+)`/g)].map(item=>item[1]);for(const row of values(sql,pattern.lastIndex)){assert.equal(row.length,columns.length,'SQL column count mismatch');(data[match[1]]??=[]).push(Object.fromEntries(columns.map((name,index)=>[name,row[index]])));}}
+ return data;
+}

@@ -4,6 +4,7 @@ node_modules/
 !.env.example
 !.env.test.example
 .api-build/
+dist/
 src/generated/prisma/
 *.tsbuildinfo
 .local/

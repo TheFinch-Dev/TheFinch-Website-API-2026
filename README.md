@@ -40,6 +40,9 @@ The local API binds to `127.0.0.1:4000`. The Admin's `API_URL` must point to `ht
 
 ## Build and verification
 
+`npm run build` generates the Prisma client and compiles `src/` into `dist/`. `npm start` runs `dist/app/index.js`; the generated output is not committed. An older `.api-build/` directory, if present, is not used by the current start command.
+
+
 ```powershell
 npm run lint
 npm run typecheck
@@ -62,7 +65,7 @@ An earlier dependency audit reported GHSA-7589-6fvf-x4pw through `prisma@7.10.1`
 
 Editors can save incomplete drafts; publication requires the existing validation and publisher permission. Trash removes a post from public access and cancels its schedule; Restore returns it to draft. Scheduling stores a private snapshot of the saved draft. Later edits cancel the schedule, and the API rechecks the publisher's permissions when processing it. The API checks due posts on startup and approximately every 15 seconds while running, so processing resumes after a restart.
 
-Uploads currently use API-owned local storage and the existing published-snapshot access check. Validated external HTTPS image links are also supported without an API-side fetch. S3 storage and full WordPress migration are planned, not implemented. The frontend repository contains the Blog lifecycle handoff, WordPress migration plan and field audit.
+Uploads use API-owned local storage by default and the existing published-snapshot access check. The optional S3 backend stores new uploads in a private bucket; existing local uploads remain readable. Configure `BLOG_MEDIA_BACKEND=s3`, `BLOG_S3_BUCKET` and `BLOG_S3_REGION`, and grant the runtime identity the required access to the `blog-uploads/` prefix. Use the AWS SDK credential provider chain, never commit credentials, and keep bucket public access blocked. This storage option has only been tested with a local fake client; actual AWS bucket access, migration of existing uploads and a full WordPress import remain unverified. Validated external HTTPS image links are supported without an API-side fetch. The frontend repository contains the Blog lifecycle handoff, WordPress migration plan and field audit.
 
 ## Read-only WordPress inventory
 

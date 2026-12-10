@@ -15,8 +15,9 @@ export const blogMessages = {
   slugInvalid: "Use lowercase letters, numbers and single hyphens (up to 160 characters).",
   textRequired: "Enter content within the stated limit.",
   urlInvalid: "Use an HTTPS link or a local path starting with one slash.",
+  textLinkInvalid: "Use an HTTPS link, local path, anchor or email address.",
   imageInvalid: "Choose a gallery image or a public HTTPS image link.",
-  contentInvalid: "Add between 1 and 150 supported content blocks.",
+  contentInvalid: "The content has too many blocks.",
   slugLocked: "The URL cannot change after the first publication in this demo.",
   slugUsed: "This URL slug is already in use.",
   noRevision: "Save a draft before publishing.",
@@ -68,4 +69,5 @@ export const blogMessages = {
   importApplied:'Imported content inserted into this draft. Save Draft to keep the changes.',
   importBlockLimit:'A source element exceeds the supported block limits. Shorten it or split the import; the current draft has not changed.',
   imageUnresolved:'Resolve imported images with approved media before publishing.',
+  schemaJsonInvalid:'Use valid JSON-LD with an HTTPS schema.org context.',
 } as const;

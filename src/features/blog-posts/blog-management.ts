@@ -26,7 +26,9 @@ export async function listManagedPosts(userId:string,raw:unknown){
   db.$queryRaw<{value:string}[]>`SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(draft,'$.author')) AS value FROM BlogPost WHERE trashedAt IS NULL ORDER BY value LIMIT 100`,
   db.$queryRaw<{value:string}[]>`SELECT DISTINCT DATE_FORMAT(updatedAt,'%Y-%m') AS value FROM BlogPost WHERE trashedAt IS NULL ORDER BY value DESC LIMIT 36`,
  ]);
- return{posts:rows.map(row=>({...row,author:row.author??'',featuredImage:json(row.featuredImage,null),categories:json(row.categories,[]),publicPath:'/blog/'+row.slug})),total:Number(total[0].n),page:input.page,counts:{all,published,draft,scheduled,trash},authors:authors.filter(item=>item.value),months,canEdit:hasPermission(user,'cms.blog.edit'),canPublish:hasPermission(user,'cms.blog.publish')};
+ const sourceRows=rows.length?await db.$queryRaw<{targetPostId:string;sourceStatus:string;sourceScheduledAt:string|null}[]>(Prisma.sql`SELECT targetPostId,sourceStatus,CASE WHEN sourceStatus='future' THEN JSON_UNQUOTE(JSON_EXTRACT(source,'$.post.post_date_gmt')) ELSE NULL END AS sourceScheduledAt FROM WordpressBlogSource WHERE targetPostId IN (${Prisma.join(rows.map(row=>row.id))})`):[];
+ const sources=new Map(sourceRows.map(row=>[row.targetPostId,row]));
+ return{posts:rows.map(row=>({...row,author:row.author??'',featuredImage:json(row.featuredImage,null),categories:json(row.categories,[]),sourceStatus:sources.get(row.id)?.sourceStatus??null,sourceScheduledAt:sources.get(row.id)?.sourceScheduledAt??null,publicPath:'/blog/'+row.slug})),total:Number(total[0].n),page:input.page,counts:{all,published,draft,scheduled,trash},authors:authors.filter(item=>item.value),months,canEdit:hasPermission(user,'cms.blog.edit'),canPublish:hasPermission(user,'cms.blog.publish')};
 }
 
 export async function listTaxonomy(userId:string,kind:'categories'|'tags',raw:unknown){

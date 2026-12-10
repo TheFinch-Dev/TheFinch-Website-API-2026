@@ -1,5 +1,5 @@
 import { db } from "../../lib/db.ts";
-import { requirePermission, hasPermission, withAccessChange } from "../../lib/access.ts";
+import { activeUser, requirePermission, hasPermission, withAccessChange } from "../../lib/access.ts";
 import { AccessError } from "../../lib/errors.ts";
 import { enforceRateLimit } from "../../lib/rate-limit.ts";
 import { blogContent, blogAction, blogQuery, saveBlog, categoryInput } from "./blog-validation.ts";
@@ -26,6 +26,16 @@ export async function getBlog(userId: string, id: string) {
   const content = await resolveBlogContent(db, blogContent.parse(post.draft), "draft");
   const {scheduledContent:_scheduledContent,...visiblePost}=post;
   return { ...visiblePost, draft: content, html: renderBlog(content), canEdit: hasPermission(user, "cms.blog.edit"), canPublish: hasPermission(user, "cms.blog.publish"), canDesign: hasPermission(user, "cms.blog.design.edit"), canPublishDesign: hasPermission(user, "cms.blog.design.publish") };
+}
+export async function privateBlog(userId: string, slug: string) {
+  await activeUser(db, userId);
+  const post = await db.blogPost.findFirst({
+    where: { slug, trashedAt: null, publishedRevisionId: null, wordpressSource: { is: { sourceSite: "thefinch.design", sourceStatus: "private" } } },
+    select: { draft: true },
+  });
+  if (!post) throw new AccessError(m.notFound, 404, "BLOG_NOT_FOUND");
+  const content = await resolveBlogContent(db, blogContent.parse(post.draft), "draft");
+  return { content, html: renderBlog(content), private: true, publishedAt: null };
 }
 export async function saveBlogDraft(userId: string, id: string | undefined, raw: unknown) {
   const { content: rawContent, version } = saveBlog.parse(raw);

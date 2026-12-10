@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { headingAnchor, headingEntries, cleanContent, renderBlog } from "../src/features/blog-posts/blog-render.ts";
-import { blogContent } from "../src/features/blog-posts/blog-validation.ts";
+import { blogContent, validCustomSchemaJson } from "../src/features/blog-posts/blog-validation.ts";
 import { createSection, emptyBlog } from "../src/features/blog-posts/blog-builder.ts";
+import { mergePluginMetadata } from "../scripts/import-blog-plugin-metadata.ts";
+
+test('source tag and keyphrase lengths fit within bounded fields',()=>{const tags=Array.from({length:25},(_,i)=>`tag ${i}`);assert.equal(blogContent.safeParse({...emptyBlog(),tags,focusKeyphrase:'x'.repeat(188)}).success,true);assert.equal(blogContent.safeParse({...emptyBlog(),tags:Array.from({length:31},(_,i)=>`tag ${i}`)}).success,false);});
 
 test("heading-derived TOC anchors stay unique and match public heading IDs", () => {
   assert.equal(headingAnchor("Clear & Current!"), "clear-current");
@@ -23,6 +26,19 @@ test("heading-derived TOC anchors stay unique and match public heading IDs", () 
   assert.ok(html.includes('<h3 id="current-view-2">'));
 });
 
+test("default post bindings are marked for a separate site article masthead", () => {
+  const content = blogContent.parse({
+    ...emptyBlog(),
+    title: "Article title",
+    author: "TheFinch",
+    featuredImage: { src: "https://thefinch.design/featured.jpg", alt: "Featured image" },
+  });
+  const html = renderBlog(cleanContent(content));
+  assert.ok(html.includes('<h1 data-blog-binding="title">Article title</h1>'));
+  assert.ok(html.includes('<p class="blog-byline" data-blog-binding="author">TheFinch</p>'));
+  assert.ok(html.includes('<figure class="blog-featured-image" data-blog-binding="featured-image">'));
+});
+
 test("optional SEO fields preserve old drafts and reject invalid values", () => {
   const legacy = emptyBlog();
   assert.equal(blogContent.safeParse(legacy).success, true);
@@ -31,8 +47,38 @@ test("optional SEO fields preserve old drafts and reject invalid values", () => 
   assert.equal(parsed.focusKeyphrase, "guide");
   assert.equal(parsed.socialTitle, "Social title");
   assert.equal(parsed.schemaEnabled, true);
-  assert.equal(blogContent.safeParse({ ...updated, focusKeyphrase: "x".repeat(121) }).success, false);
+  assert.equal(blogContent.safeParse({ ...updated, focusKeyphrase: "x".repeat(201) }).success, false);
   assert.equal(blogContent.safeParse({ ...updated, schemaEnabled: "yes" }).success, false);
+});
+
+test("separate social overrides persist and custom JSON-LD is validated only when enabled", () => {
+  const custom='{"@context":"https://schema.org","@type":"Thing","name":"Reviewed"}';
+  const content={...emptyBlog(),openGraphTitle:"Open Graph",openGraphDescription:"Facebook summary",openGraphImage:{src:"https://thefinch.design/wp-content/uploads/og.jpg",alt:""},twitterTitle:"Twitter",twitterDescription:"X summary",customSchemaJson:custom,customSchemaEnabled:true};
+  const parsed=blogContent.parse(content);
+  assert.equal(parsed.openGraphTitle,"Open Graph");assert.equal(parsed.twitterTitle,"Twitter");assert.equal(parsed.customSchemaJson,custom);
+  assert.equal(validCustomSchemaJson(custom),true);
+  assert.equal(validCustomSchemaJson('{"@context":"https://evil.example","@type":"Thing"}'),false);
+  assert.equal(validCustomSchemaJson('{"@context":"https://schema.org","@type":[],"url":"javascript:alert(1)"}'),false);
+  assert.equal(blogContent.safeParse({...content,customSchemaJson:"not json"}).success,false);
+  assert.equal(blogContent.safeParse({...content,customSchemaJson:"not json",customSchemaEnabled:false}).success,true);
+});
+
+test("plugin metadata maps into independent fields without replacing edits or enabling invalid schema", () => {
+  const rawSchema="{invalid source schema";
+  const source={metadata:[
+    {meta_key:"_yoast_wpseo_opengraph-title",meta_value:"Source Open Graph"},
+    {meta_key:"_yoast_wpseo_twitter-title",meta_value:"Source Twitter"},
+    {meta_key:"_yoast_wpseo_opengraph-image",meta_value:"https://thefinch.design/wp-content/uploads/og.jpg"},
+    {meta_key:"schema_custom",meta_value:rawSchema},
+  ]};
+  const result=mergePluginMetadata({...emptyBlog(),twitterTitle:"Existing CMS title"},source);
+  assert.equal(result.draft.openGraphTitle,"Source Open Graph");
+  assert.equal(result.draft.twitterTitle,"Existing CMS title");
+  assert.equal(result.draft.openGraphImage?.src,"https://thefinch.design/wp-content/uploads/og.jpg");
+  assert.equal(result.draft.customSchemaJson,rawSchema);
+  assert.equal(result.draft.customSchemaEnabled,false);
+  assert.equal(result.invalidSchemaValues,1);
+  assert.equal(result.imported,3);
 });
 
 import { resolveBlogContent } from "../src/features/blog-posts/blog-designs.ts";

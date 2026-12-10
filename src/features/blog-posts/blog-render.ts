@@ -1,6 +1,6 @@
 import sanitize from "sanitize-html";
 import {messages} from "../../lib/messages.ts";
-import { blogContent, safeLink, type BlogBlock, type BlogContent, type BlogSection } from "./blog-validation.ts";
+import { blogContent, safeLink, safeTextLink, type BlogBlock, type BlogContent, type BlogSection } from "./blog-validation.ts";
 import { applyTemplate, defaultBlogTemplate } from "../../lib/cms-theme.ts";
 import { sanitizeCustomHtml } from './blog-html.ts';
 import {textOnColor,calloutPalette} from './blog-color.ts';
@@ -29,8 +29,8 @@ export function headingEntries(content: BlogContent) {
 }
 const typographyAttribute=(data:unknown)=>{if(!data||typeof data!=='object'||!('typography'in data))return'';const value=(data as {typography?:import('./blog-validation.ts').BlogTypography}).typography,style=typographyCss(value);return style?` style="${escape(style)}"`:'';};
 export function inline(value: string) {
-  return sanitize(value, { allowedTags: ["b", "strong", "i", "em", "u", "s", "strike", "span", "a", "br", "code"], allowedAttributes: { a: ["href", "rel"],span:["style"] }, allowedStyles:{span:{color:[/^#[a-f0-9]{6}$/i]}}, allowedSchemes: ["https"], allowProtocolRelative: false,
-    transformTags: { span: (_tag,attrs)=>{const match=/(?:^|;)\s*color:\s*(#[a-f0-9]{6}|rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\))\s*(?:;|$)/i.exec(attrs.style??'');const color=match?(match[1].startsWith('#')?match[1]:[match[2],match[3],match[4]].every(n=>Number(n)<=255)?'#'+[match[2],match[3],match[4]].map(n=>Number(n).toString(16).padStart(2,'0')).join(''):''):'';return{tagName:'span',attribs:(color?{style:'color:'+color}:{}) as Record<string,string>};}, a: (_tag, attrs) => ({ tagName: "a", attribs: { ...(attrs.href && safeLink.safeParse(attrs.href).success ? { href: attrs.href } : {}), rel: "noopener noreferrer" } }) } });
+  return sanitize(value, { allowedTags: ["b", "strong", "i", "em", "u", "s", "strike", "span", "a", "br", "code"], allowedAttributes: { a: ["href", "rel"],span:["style"] }, allowedStyles:{span:{color:[/^#[a-f0-9]{6}$/i]}}, allowedSchemes: ["https", "mailto"], allowProtocolRelative: false,
+    transformTags: { span: (_tag,attrs)=>{const match=/(?:^|;)\s*color:\s*(#[a-f0-9]{6}|rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\))\s*(?:;|$)/i.exec(attrs.style??'');const color=match?(match[1].startsWith('#')?match[1]:[match[2],match[3],match[4]].every(n=>Number(n)<=255)?'#'+[match[2],match[3],match[4]].map(n=>Number(n).toString(16).padStart(2,'0')).join(''):''):'';return{tagName:'span',attribs:(color?{style:'color:'+color}:{}) as Record<string,string>};}, a: (_tag, attrs) => ({ tagName: "a", attribs: { ...(attrs.href && safeTextLink.safeParse(attrs.href).success ? { href: attrs.href } : {}), rel: "noopener noreferrer" } }) } });
 }
 export function cleanContent(content: BlogContent): BlogContent {
   return { ...content, sections: content.sections.map(cleanSection), templateOverrides: content.templateOverrides.map(override => ({ ...override, ...(override.section ? { section: cleanSection(override.section) } : {}) })) };
@@ -46,9 +46,11 @@ export function cleanBlock(block:BlogBlock):BlogBlock {
     return block;
 }
 export function cleanSection(section: BlogSection): BlogSection {return {...section,columns:section.columns.map(column=>({...column,blocks:column.blocks.map(cleanBlock)}))};}
-function image(data: { src: string; alt: string; caption?: string }) {
-  if(!data.src)return `<div class="blog-missing-image blog-image-placeholder" role="img" aria-label="Image placeholder">Image placeholder</div>`;
-  return `<figure><img referrerpolicy="no-referrer" src="${escape(data.src)}" alt="${escape(data.alt)}" width="1200" height="675"/>${data.caption ? `<figcaption>${escape(data.caption)}</figcaption>` : ""}</figure>`;
+function image(data: { src: string; alt: string; caption?: string; href?:string }, binding = "") {
+  const attributes=binding?` class="blog-featured-image" data-blog-binding="${binding}"`:"";
+  if(!data.src)return `<div class="blog-missing-image blog-image-placeholder"${attributes} role="img" aria-label="Image placeholder">Image placeholder</div>`;
+  const img=`<img referrerpolicy="no-referrer" src="${escape(data.src)}" alt="${escape(data.alt)}"/>`;
+  return `<figure${attributes}>${data.href&&safeLink.safeParse(data.href).success?`<a href="${escape(data.href)}" rel="noopener noreferrer">${img}</a>`:img}${data.caption ? `<figcaption>${escape(data.caption)}</figcaption>` : ""}</figure>`;
 }
 export function renderBlock(block: BlogBlock, content?: BlogContent,allowBindings=true): string {
   if (block.hidden) return "";
@@ -74,9 +76,9 @@ export function renderBlock(block: BlogBlock, content?: BlogContent,allowBinding
     case "binding": {
       if (!content||!allowBindings) return "";
       switch (block.data.field) {
-        case "title": return `<h1>${escape(content.title||messages.untitledPost)}</h1>`;
-        case "author": return `<p class="blog-byline">${escape(content.author)}</p>`;
-        case "featuredImage": return content.featuredImage ? image(content.featuredImage) : "";
+        case "title": return `<h1 data-blog-binding="title">${escape(content.title||messages.untitledPost)}</h1>`;
+        case "author": return `<p class="blog-byline" data-blog-binding="author">${escape(content.author)}</p>`;
+        case "featuredImage": return content.featuredImage ? image(content.featuredImage,"featured-image") : "";
         case "content": return `${content.excerpt ? `<p class="blog-excerpt">${escape(content.excerpt)}</p>` : ""}${content.sections.map(section => renderSection(section,content,false)).join("")}`;
       }
     }

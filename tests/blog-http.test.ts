@@ -26,6 +26,17 @@ test("Blog requests through the normal API entry point", async t => {
       const saved = await request('/blog',editor.id,{content,version:0}); assert.equal(saved.status,201); id=(await saved.json()).id;
       assert.equal((await request('/public-blog/'+content.slug)).status,404);
     });
+    await t.test("private imported posts are session-only without granting CMS read access", async () => {
+      const privateContent={...content,title:"Private imported source",slug:"private-imported-source"};
+      const post=await db.blogPost.create({data:{title:privateContent.title,slug:privateContent.slug,draft:privateContent,createdById:editor.id}});
+      await db.wordpressBlogSource.create({data:{sourceSite:"thefinch.design",sourceId:10430,sourceStatus:"private",sourceHash:"a".repeat(64),source:{privateMetadata:"not returned"},targetPostId:post.id}});
+      assert.equal((await request('/public-blog/'+privateContent.slug)).status,404);
+      assert.equal((await request('/blog/'+post.id,admin.id)).status,403);
+      assert.equal((await request('/blog/private/'+privateContent.slug)).status,401);
+      const response=await request('/blog/private/'+privateContent.slug,admin.id);
+      assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');
+      const detail=await response.json();assert.equal(detail.content.title,privateContent.title);assert.equal(detail.private,true);assert.ok(!JSON.stringify(detail).includes('privateMetadata'));
+    });
     await t.test("publisher action, immutable snapshot, version conflicts and restore are enforced", async () => {
       assert.equal((await request(`/blog/${id}/publish`,editor.id,{version:0})).status,403);
       assert.equal((await request(`/blog/${id}/publish`,publisher.id,{version:0})).status,200);
@@ -49,11 +60,11 @@ test("Blog requests through the normal API entry point", async t => {
     await t.test("bounded pagination and API latency are measured separately from browser timing", async () => {
       for (let i=0;i<26;i++) await db.blogPost.create({data:{title:`Performance ${i}`,slug:`performance-${i}`,draft:content,createdById:editor.id}});
       assert.equal((await(await request('/blog',editor.id)).json()).posts.length,25);
-      assert.equal((await(await request('/blog?page=2',editor.id)).json()).posts.length,2);
+      assert.equal((await(await request('/blog?page=2',editor.id)).json()).posts.length,3);
       const times:number[]=[];let errors=0;
       for(let batch=0;batch<6;batch++)await Promise.all(Array.from({length:5},async()=>{const response=await request('/blog',editor.id);if(!response.ok)errors++;times.push(Number(/dur=([\d.]+)/.exec(response.headers.get('server-timing')!)![1]));await response.arrayBuffer();}));
-      times.sort((a,b)=>a-b);const result={dataset:27,requests:30,concurrency:5,p50Ms:times[14],p95Ms:times[28],errors,errorRate:errors/30,timing:'API handler only; not browser or network duration'};
-      await mkdir('.local/cms-demo',{recursive:true});await writeFile('.local/cms-demo/performance.json',JSON.stringify(result,null,2));assert.equal(errors,0);
+      times.sort((a,b)=>a-b);const result={dataset:28,requests:30,concurrency:5,p50Ms:times[14],p95Ms:times[28],errors,errorRate:errors/30,timing:'API handler only; not browser or network duration'};
+      await mkdir('.local/cms-demo',{recursive:true});await writeFile('.local/cms-demo/performance-private-post.json',JSON.stringify(result,null,2));assert.equal(errors,0);
     });
     await t.test("session expiry, deletion, revocation and suspension are checked live", async () => {
       await db.authSession.updateMany({where:{userId:editor.id},data:{expiresAt:new Date(0)}});assert.equal((await request('/blog',editor.id)).status,401);

@@ -256,6 +256,7 @@ model BlogPost {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   createdBy User @relation(fields: [createdById], references: [id])
+  wordpressSource WordpressBlogSource?
   revisions BlogRevision[] @relation("PostRevisions")
   publishedRevision BlogRevision? @relation("PublishedRevision", fields: [publishedRevisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   @@index([updatedAt, id])
@@ -312,4 +313,17 @@ model CmsDesignRevision {
   actor User? @relation(fields: [actorId], references: [id])
   publishedFor CmsDesign? @relation("PublishedDesignRevision")
   @@index([designId, createdAt, id])
+}
+
+model WordpressBlogSource {
+  sourceSite String @default("thefinch.design") @db.VarChar(190)
+  targetPostId String? @unique
+  targetPost BlogPost? @relation(fields: [targetPostId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  sourceId Int
+  sourceStatus String @db.VarChar(32)
+  sourceHash String @db.Char(64)
+  source Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@id([sourceSite, sourceId])
 }

@@ -9,10 +9,10 @@
   "scripts": {
     "dev": "tsx --env-file=.env src/app/index.ts",
     "build": "npm run db:generate && tsc -p tsconfig.build.json",
-    "start": "node --env-file=.env .api-build/src/app/index.js",
+    "start": "node --env-file=.env dist/app/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src scripts *.ts *.mjs",
-    "test": "tsx --env-file=.env --test tests/server.test.ts tests/blog-render.test.ts",
+    "test": "tsx --env-file=.env --test tests/server.test.ts tests/blog-render.test.ts tests/blog-media-storage.test.ts",
     "test:integration": "tsx --env-file=.env.test --test --test-concurrency=1 tests/*.test.ts",
     "db:generate": "node --env-file=.env ./node_modules/prisma/build/index.js generate",
     "inbox": "maildev --ip 127.0.0.1 --smtp 1025 --web 1080",
@@ -21,6 +21,7 @@
     "bootstrap": "tsx --env-file=.env scripts/bootstrap.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1188.0",
     "@better-auth/core": "1.7.29",
     "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/client": "7.10.1",

@@ -9,7 +9,7 @@ import { sanitizeCustomHtml,checkHtmlComplexity } from './blog-html.ts';
 import { blogMedia } from './blog-media.ts';
 import { createBlock,createSection } from './blog-builder.ts';
 import { inline,renderSection } from './blog-render.ts';
-import {blogBlock,blogImportInput,type BlogBlock,type BlogSection} from './blog-validation.ts';
+import {blogBlock,blogImportInput,safeLink,type BlogBlock,type BlogSection} from './blog-validation.ts';
 
 type Node=ReturnType<typeof parseDocument>['children'][number];
 const escape=(value:string)=>value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
@@ -19,23 +19,30 @@ const inner=(node:Node)=>'children'in node?node.children.map(outer).join(''):esc
 const elements=(nodes:Node[]):Node[]=>nodes.flatMap(node=>[node,...('children'in node?elements(node.children):[])]);
 export type ImportResult={blocks:BlogBlock[];suggestedTitle:string;titleBlockId:string|null;html:string;htmlWithoutTitle:string;fallbackHtml:string;fallbackWithoutTitle:string;issues:{code:string;message:string;source?:string}[];summary:Record<string,number>};
 export const importInput=blogImportInput;
-export function convertArticle(raw:unknown):ImportResult{
+export function convertArticle(raw:unknown,options?:{resolveLocalImage?:(source:string)=>string|undefined;preserveEmptyAlt?:boolean}):ImportResult{
  const input=importInput.parse(raw),html=input.format==='text'?input.source.split(/\n\s*\n/).map(part=>`<p>${escape(part).replaceAll('\n','<br>')}</p>`).join(''):input.source;
- const document=checkHtmlComplexity(html),all=elements(document.children),article=all.find(node=>'attribs'in node&&node.name==='article')??all.find(node=>'attribs'in node&&node.name==='body');
- const roots=article&&'children'in article?article.children:document.children;
+ const document=checkHtmlComplexity(html),all=elements(document.children);
+ const top=document.children.filter(node=>'attribs'in node||node.type==='text'&&node.data.trim());
+ const only=top.length===1?top[0]:undefined;
+ const wrapper=only&&'name'in only&&['article','body'].includes(only.name)?only:only&&'name'in only&&only.name==='html'&&'children'in only?only.children.find(node=>'name'in node&&node.name==='body'):undefined;
+ const roots=wrapper&&'children'in wrapper?wrapper.children:document.children;
  const firstH1=elements(roots).find(node=>'attribs'in node&&node.name==='h1'),documentTitle=all.find(node=>'attribs'in node&&node.name==='title');
  const suggestedTitle=text(firstH1??documentTitle??document).trim().slice(0,firstH1||documentTitle?200:0);
  const blocks:BlogBlock[]=[],issues:ImportResult['issues']=[],summary:Record<string,number>={};let titleBlockId:string|null=null;
  const flag=(code:string,message:string,source?:string)=>{if(issues.length<100)issues.push({code,message,...(source?{source}:{} )});};
- const add=(block:BlogBlock)=>{if(!blogBlock.safeParse(block).success)throw new AccessError(m.importBlockLimit,400,'IMPORT_BLOCK_LIMIT',{source:[m.importBlockLimit]});blocks.push(block);summary[block.type]=(summary[block.type]??0)+1;if(blocks.length>150)throw new AccessError(m.contentInvalid,400,'IMPORT_BLOCK_LIMIT');};
- const image=(node:Node,caption='')=>{
+ const add=(block:BlogBlock)=>{if(!blogBlock.safeParse(block).success)throw new AccessError(m.importBlockLimit,400,'IMPORT_BLOCK_LIMIT',{source:[m.importBlockLimit]});blocks.push(block);summary[block.type]=(summary[block.type]??0)+1;if(blocks.length>300)throw new AccessError(m.contentInvalid,400,'IMPORT_BLOCK_LIMIT');};
+ const image=(node:Node,caption='',href='')=>{
   if(!('attribs'in node))return;
   const original=node.attribs.src??'';let path='',description='Unresolved image';
   try{const url=new URL(original,'https://thefinch.design');description=url.hostname+url.pathname;path=decodeURIComponent(url.pathname);if(!['thefinch.design','www.thefinch.design'].includes(url.hostname))path='';}catch{}
   const media=blogMedia.find(item=>original===item.src||path===item.wordpressPath||path.replace(/-\d+x\d+(?=\.[a-z]+$)/i,'')===item.wordpressPath);
+  const mapped=options?.resolveLocalImage?.(original);
+  if(mapped&&!/^\/blog-media\/upload-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(mapped))throw new Error('Invalid mapped local image');
+  const src=mapped??media?.src??'';
   const alt=(node.attribs.alt??'').trim().slice(0,300);
-  if(!media||!alt)flag('IMAGE_REVIEW',m.importImage,description.slice(0,500));
-  add({id:crypto.randomUUID(),type:'image',data:{src:media?.src??'',alt:alt||'Imported image — description needs review',caption:caption.slice(0,500),...(!media?{unresolvedSource:description.slice(0,1000)}:{})}});
+  if(!src||!alt)flag('IMAGE_REVIEW',m.importImage,description.slice(0,500));
+  const validHref=href&&safeLink.safeParse(href).success?href:'';if(href&&!validHref)flag('LINK_REVIEW',m.importLayout,'image link');
+  add({id:crypto.randomUUID(),type:'image',data:{src,alt:alt||(options?.preserveEmptyAlt?'':'Imported image — description needs review'),caption:caption.slice(0,500),...(validHref?{href:validHref}:{}),...(!src?{unresolvedSource:description.slice(0,1000)}:{})}});
  };
  const visit=(node:Node)=>{
   if(!('attribs'in node)){if(node.type==='text'&&node.data.trim())add({...createBlock('paragraph'),type:'paragraph',data:{text:inline(escape(node.data))}});return;}
@@ -59,9 +66,9 @@ export function convertArticle(raw:unknown):ImportResult{
   if(tag==='figure'){
    const descendants=elements(node.children),images=descendants.filter(item=>'name'in item&&item.name==='img'),img=images[0];
    if(images.length>1){flag('LAYOUT_REVIEW',m.importLayout,'gallery');node.children.forEach(visit);return;}
-   if(img){image(img,text(descendants.find(item=>'name'in item&&item.name==='figcaption')??node).slice(0,500));return;}
+   if(img){const link=descendants.find(item=>'name'in item&&item.name==='a'&&'children'in item&&elements(item.children).includes(img));image(img,text(descendants.find(item=>'name'in item&&item.name==='figcaption')??node).slice(0,500),link&&'attribs'in link?link.attribs.href??'':'');return;}
   }
-  if(tag==='a'&&elements(node.children).some(item=>'name'in item&&item.name==='img')){flag('LAYOUT_REVIEW',m.importLayout,'linked image');node.children.forEach(visit);return;}
+  if(tag==='a'&&elements(node.children).some(item=>'name'in item&&item.name==='img')){flag('LAYOUT_REVIEW',m.importLayout,'linked image');node.children.forEach(child=>{if('name'in child&&child.name==='img')image(child,'',node.attribs.href??'');else visit(child);});return;}
   if(tag==='ul'||tag==='ol'){
    const items:string[]=[],depth:number[]=[];
    const collect=(list:Node,level:number)=>{if(!('children'in list))return;for(const item of list.children){if(!('name'in item)||item.name!=='li'||!('children'in item))continue;const nested=item.children.filter(child=>'name'in child&&['ul','ol'].includes(child.name)),content=item.children.filter(child=>!('name'in child)||!['ul','ol'].includes(child.name)).map(outer).join(''),hasText=content.replace(/<[^>]*>/g,'').trim().length>0;if(hasText){items.push(inline(content));depth.push(Math.min(level,5));}nested.forEach(child=>collect(child,level+(hasText?1:0)));}};

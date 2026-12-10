@@ -13,6 +13,12 @@ test("Blog draft/publication boundaries and live action grants", async t => {
   try {
     const editor = await testUser("CMS_EDITOR"), second = await testUser("CMS_EDITOR"), publisher = await testUser("CMS_PUBLISHER"), admin = await testUser("SUPER_ADMIN"), sales = await testUser("SALESPERSON");
     const post = await saveBlogDraft(editor.id, undefined, { content: sample, version: 0 });
+    await t.test('source status and scheduled date are visible only as review metadata', async () => {
+      await db.wordpressBlogSource.create({data:{sourceSite:'test.example',sourceId:123,sourceStatus:'future',sourceHash:'a'.repeat(64),source:{post:{post_date_gmt:'2030-01-02 03:04:05'},privateMetadata:'must-not-leak'},targetPostId:post.id}});
+      const result=await listBlog(editor.id,{}),item=result.posts.find(row=>row.id===post.id);
+      assert.equal(item?.sourceStatus,'future');assert.equal(item?.sourceScheduledAt,'2030-01-02 03:04:05');assert.equal(item?.scheduledAt,null);assert.equal(item?.publishedRevisionId,null);
+      assert.equal(JSON.stringify(result).includes('must-not-leak'),false);await assert.rejects(listBlog(sales.id,{}));await assert.rejects(publicBlog(sample.slug));
+    });
     await t.test("editors can edit all drafts; other modules receive no CMS access", async () => {
       await saveBlogDraft(second.id, post.id, { content: sample, version: 0 });
       await assert.rejects(getBlog(admin.id, post.id)); await assert.rejects(getBlog(sales.id, post.id));
