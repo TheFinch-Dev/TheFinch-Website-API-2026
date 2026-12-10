@@ -1,0 +1,315 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model User {
+  id            String       @id @default(cuid())
+  name          String?
+  email         String       @unique @db.VarChar(191)
+  emailVerified DateTime?
+  authEmailVerified Boolean @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+  image         String?
+  status        UserStatus @default(ACTIVE)
+  assignments   RoleAssignment[]
+  leadsCreated  Lead[]
+  leadsOwned    Lead[] @relation("LeadOwner")
+  authAccounts  AuthAccount[]
+  authSessions  AuthSession[]
+  loginHistory LoginHistory[]
+  passwordHistory PasswordHistory[]
+  blogPosts BlogPost[]
+  blogRevisions BlogRevision[]
+  blogCategories BlogCategory[]
+  cmsDesigns CmsDesign[]
+  cmsDesignRevisions CmsDesignRevision[]
+}
+
+model LoginHistory {
+  id BigInt @id @default(autoincrement())
+  userId String
+  loggedAt DateTime @default(now())
+  ipAddress String? @db.VarChar(45)
+  userAgent String? @db.VarChar(512)
+  browser String @db.VarChar(40)
+  operatingSystem String @db.VarChar(40)
+  device String @db.VarChar(16)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, id])
+}
+
+model PasswordHistory {
+  id BigInt @id @default(autoincrement())
+  userId String
+  passwordHash String? @db.Text
+  reason String @db.VarChar(20)
+  changedAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, id])
+}
+
+model AuthAccount {
+  id        String @id @default(cuid())
+  userId    String
+  accountId String
+  providerId String
+  password  String? @db.Text
+  accessToken String? @db.Text
+  refreshToken String? @db.Text
+  idToken String? @db.Text
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model AuthSession {
+  id String @id @default(cuid())
+  token String @unique @db.VarChar(191)
+  userId String
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String? @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model AuthVerification {
+  id String @id @default(cuid())
+  identifier String @db.VarChar(191)
+  value String @db.Text
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  @@index([identifier])
+}
+
+
+
+
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+
+model Permission {
+  key   String @id
+  roles RolePermission[]
+}
+
+model Role {
+  key         String @id
+  name        String
+  permissions RolePermission[]
+  assignments RoleAssignment[]
+  invitations Invitation[]
+}
+
+model RolePermission {
+  roleKey       String
+  permissionKey String
+  role          Role       @relation(fields: [roleKey], references: [key])
+  permission    Permission @relation(fields: [permissionKey], references: [key])
+  @@id([roleKey, permissionKey])
+}
+
+model RoleAssignment {
+  id String @id @default(cuid())
+  userId String
+  roleKey String
+  user User @relation(fields: [userId], references: [id])
+  role Role @relation(fields: [roleKey], references: [key])
+  @@unique([userId, roleKey])
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model Invitation {
+  bootstrapKey String? @unique
+  id             String @id @default(cuid())
+  email          String @db.VarChar(191)
+  pendingEmail   String? @unique @db.VarChar(191)
+  roleKey        String
+  tokenHash      String @unique @db.Char(64)
+  expiresAt      DateTime
+  status         InvitationStatus @default(PENDING)
+  deliveryStatus DeliveryStatus @default(PENDING)
+  invitedBy      String
+  acceptedBy     String?
+  acceptedAt     DateTime?
+  createdAt      DateTime @default(now())
+  role           Role @relation(fields: [roleKey], references: [key])
+}
+
+model AuditEvent {
+  id             String @id @default(cuid())
+  actor          String
+  action         String
+  target         String
+  details        Json
+  createdAt      DateTime @default(now())
+  @@index([createdAt, id])
+}
+
+model RateLimit {
+  key       String @id @db.VarChar(191)
+  count     Int
+  expiresAt DateTime
+}
+
+model Lead {
+  id             String @id @default(cuid())
+  createdById    String
+  ownerId        String?
+  status         LeadStatus @default(NEW_INQUIRY)
+  version        Int @default(0)
+  submissionId   String @unique @db.VarChar(36)
+  fingerprint    String @db.Char(64)
+  name           String @db.VarChar(120)
+  email          String @db.VarChar(191)
+  phone          String @default("") @db.VarChar(40)
+  company        String @default("") @db.VarChar(160)
+  service        String @default("") @db.VarChar(120)
+  contactWebsite String @default("") @db.VarChar(500)
+  country        String @default("") @db.VarChar(100)
+  contactRole    String @default("") @db.VarChar(120)
+  intent         LeadIntent?
+  budget         String @default("") @db.VarChar(160)
+  timeline       String @default("") @db.VarChar(160)
+  reportedSource LeadSource?
+  reportedCampaign String @default("") @db.VarChar(160)
+  notes          String @default("") @db.VarChar(4000)
+  description    String @db.Text
+  source         String @default("MANUAL") @db.VarChar(16)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
+  createdBy      User @relation(fields: [createdById], references: [id])
+  owner          User? @relation("LeadOwner", fields: [ownerId], references: [id])
+  @@index([createdAt, id])
+  @@index([ownerId, createdAt, id])
+}
+
+enum LeadStatus {
+  NEW_INQUIRY
+  CONTACTED
+  NURTURE
+}
+
+enum LeadIntent {
+  LAUNCH
+  REDESIGN
+  OPTIMISE
+  BUILD
+}
+
+enum LeadSource {
+  ORGANIC_SEARCH
+  GOOGLE_ADS
+  LINKEDIN
+  DIRECT
+  REFERRAL
+  EMAIL
+  CLUTCH
+  OTHER
+}
+
+model BlogPost {
+  id String @id @default(cuid())
+  slug String @unique @db.VarChar(160)
+  title String @db.VarChar(200)
+  createdById String
+  draft Json
+  version Int @default(0)
+  position Int @default(0)
+  publishedRevisionId String? @unique
+  firstPublishedAt DateTime?
+  trashedAt DateTime?
+  scheduledAt DateTime?
+  scheduledById String?
+  scheduledContent Json?
+  scheduleError String? @db.VarChar(255)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy User @relation(fields: [createdById], references: [id])
+  revisions BlogRevision[] @relation("PostRevisions")
+  publishedRevision BlogRevision? @relation("PublishedRevision", fields: [publishedRevisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@index([updatedAt, id])
+  @@index([position, id])
+  @@index([trashedAt, scheduledAt])
+}
+
+model BlogRevision {
+  id String @id @default(cuid())
+  postId String
+  actorId String
+  content Json
+  createdAt DateTime @default(now())
+  post BlogPost @relation("PostRevisions", fields: [postId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorId], references: [id])
+  publishedFor BlogPost? @relation("PublishedRevision")
+  @@index([postId, createdAt, id])
+}
+
+model BlogCategory {
+  id String @id @default(cuid())
+  name String @db.VarChar(80)
+  slug String @unique @db.VarChar(100)
+  createdById String
+  createdAt DateTime @default(now())
+  createdBy User @relation(fields: [createdById], references: [id])
+}
+
+model CmsDesign {
+  id String @id @default(cuid())
+  name String @db.VarChar(120)
+  kind String @db.VarChar(16)
+  contentType String @db.VarChar(20)
+  defaultFor String? @unique @db.VarChar(20)
+  draft Json
+  version Int @default(0)
+  publishedRevisionId String? @unique
+  createdById String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy User? @relation(fields: [createdById], references: [id])
+  revisions CmsDesignRevision[] @relation("DesignRevisions")
+  publishedRevision CmsDesignRevision? @relation("PublishedDesignRevision", fields: [publishedRevisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@index([contentType, kind, updatedAt])
+}
+
+model CmsDesignRevision {
+  id String @id @default(cuid())
+  designId String
+  actorId String?
+  content Json
+  createdAt DateTime @default(now())
+  design CmsDesign @relation("DesignRevisions", fields: [designId], references: [id])
+  actor User? @relation(fields: [actorId], references: [id])
+  publishedFor CmsDesign? @relation("PublishedDesignRevision")
+  @@index([designId, createdAt, id])
+}
