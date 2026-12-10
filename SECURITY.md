@@ -30,7 +30,7 @@ Organisation, Website, Workspace, WorkspaceWebsite and Membership are removed fr
 
 ## Blog CMS controls
 
-Owner-approved CMS Editors edit all drafts; CMS Publishers review all and publish/unpublish/restore. Super Admin and CRM grants do not imply CMS rights. Public reads project only the immutable published snapshot. Every protected API request uses live database sessions, active status and action grants. Save/publish/restore use the existing access-change transaction lock and optimistic versions. Slugs lock after first publication. HTML is sanitised with explicit tags/attributes/link schemes. Custom HTML is allowed only through the shared server allowlist; unsanitised HTML/JS and arbitrary media destinations are never rendered. Only reviewed public media IDs are served. Never expose or import the full WordPress backup, configuration, form uploads or credentials. Private snapshots, samples and source files stay outside Git. See docs/CMS_EDITOR_FIX_VERIFICATION.md for import limits, review warnings and current verification.
+Owner-approved CMS Editors edit all drafts; CMS Publishers review all and publish/unpublish/restore. Super Admin and CRM grants do not imply CMS rights. Public reads project only the immutable published snapshot. Every protected API request uses live database sessions, active status and action grants. Save/publish/restore use the existing access-change transaction lock and optimistic versions; a separate editing lock and takeover are not implemented. Slugs lock after first publication. HTML is sanitised with explicit tags/attributes/link schemes. Custom HTML is allowed only through the shared server allowlist; unsanitised HTML/JS and arbitrary media destinations are never rendered. Never expose or import the full WordPress backup, configuration, form uploads or credentials. Private snapshots, samples and source files stay outside Git. See the frontend repository's `docs/CMS_EDITOR_FIX_VERIFICATION.md` for historical import verification.
 
 ## Shared Blog design boundary — 7 December 2026
 
@@ -38,7 +38,7 @@ Shared design editing and publication require separate live cms.blog.design.edit
 
 Require impact/version tokens before shared publication. Atomically derive new public snapshots from previous public revisions, never from private drafts; retain page customizations. Validate shared reference existence/kind/content type; reject nested reusable references, unsupported blocks, invalid links/media and oversized content. Ignore client-supplied materialized theme snapshots. Inherit shared visibility until locally customized. Fail closed above the bounded impact-review size.
 
-Saved website previews require live CMS read/session/status checks and noindex/no-store. Public rendering reads immutable published snapshots. New-tab previews and local media never expose the hosting backup or filesystem paths. API routes keep the shared error boundary/redacted diagnostics; Blog body cap is 256 KiB. See docs/CMS_BUILDER_VERIFICATION.md for current evidence and remaining release risks.
+Saved website previews require live CMS read/session/status checks and noindex/no-store. Public rendering reads immutable published snapshots. New-tab previews and local media never expose the hosting backup or filesystem paths. API routes keep the shared error boundary/redacted diagnostics; Blog body cap is 256 KiB. See the frontend repository's `docs/CMS_BUILDER_VERIFICATION.md` for historical evidence and remaining release risks.
 
 ## Public Blog ordering
 
@@ -46,4 +46,10 @@ Reordering changes the public listing and therefore requires cms.blog.publish, n
 
 ## Incomplete Blog drafts
 
-Drafts may omit editorial content, including a title. The save boundary still validates bounded types/IDs, safe destinations, approved media and sanitized markup. The authenticated server creates a safe slug only for a new draft; existing slugs remain unchanged. Publication additionally validates required metadata, meaningful body content and block requirements before creating an immutable public snapshot. A failed publication leaves the draft and existing public revision intact. Preview remains private and saved-revision based; an unsaved preview explicitly saves first. See docs/CMS_COMPACT_WRITING_VERIFICATION.md.
+Drafts may omit editorial content, including a title. The save boundary still validates bounded types/IDs, safe destinations, approved media and sanitized markup. The authenticated server creates a safe slug only for a new draft; existing slugs remain unchanged. Publication additionally validates required metadata, meaningful body content and block requirements before creating an immutable public snapshot. A failed publication leaves the draft and existing public revision intact. Preview remains private and saved-revision based; an unsaved preview explicitly saves first. See the frontend repository's `docs/CMS_COMPACT_WRITING_VERIFICATION.md` for historical editor verification.
+
+## Blog media and scheduling
+
+Image blocks may use validated external HTTPS URLs without the API fetching those URLs. Existing reviewed media IDs and uploaded PNG, JPEG and WebP images remain supported. Uploads are API-owned local files, with live CMS permissions and a 2 MiB limit; anonymous access is allowed only when an uploaded image is referenced by a published snapshot. Draft-only uploads remain protected. S3 storage and full WordPress migration are not implemented.
+
+Scheduled publication stores a private saved snapshot and rechecks the scheduling publisher's active status and permission before publication. Draft edits cancel a schedule. Trash removes the public revision pointer and cancels scheduling; Restore returns the post to draft. The API processes due schedules on startup and periodically while running. Production operation, monitoring and cutover still require review.

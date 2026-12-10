@@ -52,8 +52,24 @@ npm start
 
 Protected API routes validate the current database session, active user state, direct role/action permissions and record ownership on every request. Authenticated responses are private/no-store. Admin credentials are never accepted as authority from request bodies.
 
-The database integration suite is destructive to its configured database: copy `.env.test.example` to `.env.test`, use a dedicated local database whose name ends in `_test`, apply the migrations there, then run `npm run test:integration`. Never point it at development or production data.
+The database integration suite is destructive to its configured database: copy `.env.test.example` to `.env.test`, use a dedicated local database whose name ends in `_test`, apply the migrations there, start the local inbox with `npm run inbox`, then run `npm run test:integration`. Never point it at development or production data.
 
-Current local verification: lint, type-check, unit tests (2), production build, and the MySQL 9.1.0 connection/schema check passed. The dedicated `_test` integration suite passed 56/56. The isolated Admin-to-API browser flow verified invitation-based setup, sign-in, Blog listing, draft save/reload, and private full-page preview.
+Previous local verification after the API source reorganization passed lint, type-check, five unit tests, 62 integration tests and the API production build. A built Admin-to-API smoke test covered Blog listing, detail, draft saving and publication using local test content. These are historical results; rerun the release checks against the intended artifacts.
 
-`npm audit --omit=dev` currently reports three high findings for GHSA-7589-6fvf-x4pw through `prisma@7.10.1` → `@prisma/config` → `effect`. The suggested automatic fix downgrades Prisma to 6.12.0, a breaking change; no downgrade was applied. Review this advisory before production release.
+An earlier dependency audit reported GHSA-7589-6fvf-x4pw through `prisma@7.10.1` → `@prisma/config` → `effect`. The reported automatic fix required a breaking Prisma downgrade, which was not applied. Audit results and reachability can change; review the installed dependency graph and advisory before production release.
+
+## Blog lifecycle and media
+
+Editors can save incomplete drafts; publication requires the existing validation and publisher permission. Trash removes a post from public access and cancels its schedule; Restore returns it to draft. Scheduling stores a private snapshot of the saved draft. Later edits cancel the schedule, and the API rechecks the publisher's permissions when processing it. The API checks due posts on startup and approximately every 15 seconds while running, so processing resumes after a restart.
+
+Uploads currently use API-owned local storage and the existing published-snapshot access check. Validated external HTTPS image links are also supported without an API-side fetch. S3 storage and full WordPress migration are planned, not implemented. The frontend repository contains the Blog lifecycle handoff, WordPress migration plan and field audit.
+
+## Read-only WordPress inventory
+
+`scripts/audit-wordpress-blog.mjs` reads a supplied SQL export without executing it or importing posts. It prints aggregate counts for published posts and their metadata. The optional conversion dry run uses the existing converter in memory; it does not write imported content or establish content parity.
+
+```powershell
+node --env-file=.env --import tsx scripts/audit-wordpress-blog.mjs '<path-to-export.sql>' --check-conversion
+```
+
+Keep SQL exports, backup archives, credentials and generated reports outside Git. Review unsupported content and media mappings before any import or publication.
