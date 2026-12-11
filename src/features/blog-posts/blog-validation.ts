@@ -16,7 +16,8 @@ export type BlogSidebar = z.infer<typeof blogSidebar>;
 export const defaultBlogSidebar: BlogSidebar = {visible:true,social:{visible:true,links:[{label:'Behance',url:'https://www.behance.net/rrbthe1'},{label:'Dribbble',url:'https://dribbble.com/thefinchdesign'},{label:'LinkedIn',url:'https://www.linkedin.com/company/thefinch-design-studio'},{label:'Instagram',url:'https://www.instagram.com/thefinchdesign'}]},cta:{visible:true,title:'Have a project in mind?',description:'Let’s create something great together.',buttonLabel:'Let’s talk',buttonUrl:'https://thefinch.design/contact-us/'}};
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,192}$/);
 const text = z.string().max(12000, m.textRequired);
-const image = z.object({ src: z.string().max(1000).refine(isImageSource, m.imageInvalid), alt: z.string().max(300, m.imageAlt), caption: z.string().max(500).default(""),href:z.union([z.literal(''),safeLink]).optional(),unresolvedSource:z.string().max(1000).optional() }).strict();
+const imageVariant=z.object({src:z.string().regex(/^\/blog-media\/upload-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/),width:z.number().int().min(1).max(12000)}).strict();
+const image = z.object({ src: z.string().max(1000).refine(isImageSource, m.imageInvalid), alt: z.string().max(300, m.imageAlt), caption: z.string().max(500).default(""),href:z.union([z.literal(''),safeLink]).optional(),unresolvedSource:z.string().max(1000).optional(),variants:z.array(imageVariant).max(20).optional() }).strict();
 const socialImage = z.object({ src: z.string().max(1000).refine(isImageSource, m.imageInvalid), alt: z.string().max(300, m.imageAlt) }).strict();
 export function validCustomSchemaJson(value: string) {
   if (!value || value.length > 20000) return false;

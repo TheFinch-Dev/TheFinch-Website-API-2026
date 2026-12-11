@@ -28,3 +28,9 @@ test('S3 mode keeps existing local uploads readable without hiding S3 failures',
  const legacy={list:async()=>['old','new'],metadata:async()=>Buffer.from('metadata'),content:async()=>Buffer.from('original'),write:async()=>{throw Error('must not write locally');}};
  const storage=withLegacyLocalMedia(primary,legacy);assert.deepEqual(await storage.list(),['new','old']);assert.equal((await storage.content('old')).toString(),'original');assert.equal((await storage.metadata('old')).toString(),'metadata');await storage.write('new',Buffer.from('x'),'image/png','{}');assert.equal(writes,1);forbidden=true;await assert.rejects(storage.metadata('old'),/denied/);
 });
+
+
+test('S3 listing follows every page beyond 1000 media entries',async()=>{
+ const client={async send(command:ListObjectsV2Command){assert.ok(command instanceof ListObjectsV2Command);return command.input.ContinuationToken?{Contents:[{Key:'blog-uploads/metadata/last.json'}],IsTruncated:false}:{Contents:Array.from({length:1000},(_,i)=>({Key:'blog-uploads/metadata/item-'+i+'.json'})),IsTruncated:true,NextContinuationToken:'page-2'};}} as unknown as S3Client;
+ const items=await s3MediaStorage(client,'private-test').list();assert.equal(items.length,1001);assert.equal(items.at(-1),'last');
+});

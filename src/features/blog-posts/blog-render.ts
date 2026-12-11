@@ -46,10 +46,11 @@ export function cleanBlock(block:BlogBlock):BlogBlock {
     return block;
 }
 export function cleanSection(section: BlogSection): BlogSection {return {...section,columns:section.columns.map(column=>({...column,blocks:column.blocks.map(cleanBlock)}))};}
-function image(data: { src: string; alt: string; caption?: string; href?:string }, binding = "") {
+function image(data: { src: string; alt: string; caption?: string; href?:string; variants?:{src:string;width:number}[] }, binding = "") {
   const attributes=binding?` class="blog-featured-image" data-blog-binding="${binding}"`:"";
   if(!data.src)return `<div class="blog-missing-image blog-image-placeholder"${attributes} role="img" aria-label="Image placeholder">Image placeholder</div>`;
-  const img=`<img referrerpolicy="no-referrer" src="${escape(data.src)}" alt="${escape(data.alt)}"/>`;
+  const srcset=data.variants?.length?` srcset="${data.variants.map(item=>`${escape(item.src)} ${item.width}w`).join(', ')}" sizes="100vw"`:'';
+  const img=`<img referrerpolicy="no-referrer" src="${escape(data.src)}" alt="${escape(data.alt)}"${srcset}/>`;
   return `<figure${attributes}>${data.href&&safeLink.safeParse(data.href).success?`<a href="${escape(data.href)}" rel="noopener noreferrer">${img}</a>`:img}${data.caption ? `<figcaption>${escape(data.caption)}</figcaption>` : ""}</figure>`;
 }
 export function renderBlock(block: BlogBlock, content?: BlogContent,allowBindings=true): string {

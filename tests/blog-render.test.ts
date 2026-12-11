@@ -107,3 +107,11 @@ test("shared sidebar follows the default template even on a custom template and 
   assert.equal(local.sidebarOverride?.visible,false);
   assert.equal(local.theme?.sidebar?.cta.title,"Published shared CTA");
 });
+
+
+test('responsive variants use only local media and render width descriptors',()=>{
+ const src='/blog-media/upload-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',small='/blog-media/upload-bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+ const section=createSection('blank');section.columns[0].blocks=[{id:'responsive',type:'image',data:{src,alt:'Example',caption:'',variants:[{src:small,width:400},{src,width:1200}]}}];
+ const content=blogContent.parse({...emptyBlog(),sections:[section]});const html=renderBlog(content);assert.ok(html.includes('srcset="'+small+' 400w, '+src+' 1200w"'));
+ assert.equal(blogContent.safeParse({...emptyBlog(),sections:[{...section,columns:[{...section.columns[0],blocks:[{...section.columns[0].blocks[0],data:{src,alt:'Example',caption:'',variants:[{src:'https://evil.example/x',width:400}]}}]}]}]}).success,false);
+});

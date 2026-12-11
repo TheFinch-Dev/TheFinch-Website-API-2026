@@ -1,0 +1,1 @@
+ALTER TABLE `ServiceType` ADD COLUMN `seo` JSON NULL;

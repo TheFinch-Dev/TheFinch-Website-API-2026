@@ -327,3 +327,123 @@ model WordpressBlogSource {
   updatedAt DateTime @updatedAt
   @@id([sourceSite, sourceId])
 }
+
+model ServicePage {
+  id String @id @default(cuid())
+  title String @db.VarChar(200)
+  slug String @unique @db.VarChar(160)
+  draft Json
+  version Int @default(0)
+  createdById String
+  publishedRevisionId String? @unique
+  firstPublishedAt DateTime?
+  showOnListing Boolean @default(false)
+  listingPosition Int @default(0)
+  templateAssignment String @default("service-default") @db.VarChar(160)
+  pageLinksTo String? @db.VarChar(1000)
+  pageLinksToTarget String? @db.VarChar(32)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  revisions ServiceRevision[]
+  serviceTypes ServiceTypeAssignment[]
+  navigationItems ServiceNavigationItem[]
+  wordpressSource WordpressServiceSource?
+  @@index([updatedAt, id])
+  @@index([showOnListing, listingPosition, id])
+}
+
+model ServiceRevision {
+  id String @id @default(cuid())
+  serviceId String
+  actorId String?
+  content Json
+  createdAt DateTime @default(now())
+  service ServicePage @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  @@index([serviceId, createdAt, id])
+}
+
+model WordpressServiceSource {
+  sourceSite String @db.VarChar(190)
+  sourceId Int
+  sourceType String @db.VarChar(32)
+  targetServiceId String? @unique
+  sourceStatus String @db.VarChar(32)
+  sourceHash String @db.Char(64)
+  source Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  targetService ServicePage? @relation(fields: [targetServiceId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  @@id([sourceSite, sourceId])
+}
+
+model ServiceType {
+  id String @id @default(cuid())
+  name String @db.VarChar(120)
+  slug String @unique @db.VarChar(120)
+  description String @db.Text
+  parentId String?
+  frontImage String? @db.VarChar(1000)
+  backImage String? @db.VarChar(1000)
+  subtitle String? @db.Text
+  seo Json?
+  source Json?
+  sourceSite String? @db.VarChar(190)
+  sourceId Int?
+  position Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  parent ServiceType? @relation("ServiceTypeParent", fields: [parentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  children ServiceType[] @relation("ServiceTypeParent")
+  services ServiceTypeAssignment[]
+  @@unique([sourceSite, sourceId])
+  @@index([parentId, position, name])
+}
+
+model ServiceTypeAssignment {
+  serviceId String
+  serviceTypeId String
+  position Int @default(0)
+  service ServicePage @relation(fields: [serviceId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  serviceType ServiceType @relation(fields: [serviceTypeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  @@id([serviceId, serviceTypeId])
+  @@index([serviceTypeId, position, serviceId])
+}
+
+model ServiceNavigationGroup {
+  id String @id @default(cuid())
+  location String @db.VarChar(32)
+  key String @db.VarChar(120)
+  label String @db.VarChar(120)
+  position Int @default(0)
+  sourceSite String? @db.VarChar(190)
+  sourceLocationKey String? @db.VarChar(64)
+  sourceMenuId Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  items ServiceNavigationItem[]
+  @@unique([location, key])
+  @@unique([location, sourceSite, sourceMenuId])
+  @@index([location, position, label])
+}
+
+model ServiceNavigationItem {
+  id String @id @default(cuid())
+  location String @db.VarChar(32)
+  serviceId String
+  groupId String
+  label String @db.VarChar(200)
+  position Int @default(0)
+  visible Boolean @default(true)
+  sourceSite String? @db.VarChar(190)
+  sourceMenuItemId Int?
+  sourceTargetType String? @db.VarChar(32)
+  sourceTargetId Int?
+  sourceUrl String? @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  service ServicePage @relation(fields: [serviceId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  group ServiceNavigationGroup @relation(fields: [groupId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([location, serviceId])
+  @@unique([location, sourceSite, sourceMenuItemId])
+  @@index([location, groupId, visible, position, serviceId], map: "ServiceNavItem_location_group_visible_pos_svc_idx")
+}

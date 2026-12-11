@@ -23,12 +23,11 @@ export function decodeImage(raw:unknown){
 }
 async function uploads(){
  const store=mediaStorage(),items:z.infer<typeof metadata>[]=[];
- // shortcut: this local gallery holds 1,000 uploads; use indexed object storage before increasing capacity.
- for(const id of await store.list()){if(!uploadId.test(id))continue;if(items.length>=1000)break;items.push(metadata.parse(JSON.parse((await store.metadata(id)).toString('utf8'))));}return items;
+ for(const id of await store.list()){if(!uploadId.test(id))continue;items.push(metadata.parse(JSON.parse((await store.metadata(id)).toString('utf8'))));}return items;
 }
 export async function listMedia(userId:string){await requirePermission(db,userId,'cms.blog.read');return{items:[...(await uploads()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,25),...blogMedia]};}
 export async function uploadMedia(userId:string,raw:unknown){
- await requirePermission(db,userId,'cms.blog.edit');await enforceRateLimit(db,'blog-upload:'+userId,30);const{bytes,mime,label}=decodeImage(raw);if((await uploads()).length>=1000)throw new AccessError(m.imageGalleryFull,409,'GALLERY_FULL');
+ await requirePermission(db,userId,'cms.blog.edit');await enforceRateLimit(db,'blog-upload:'+userId,30);const{bytes,mime,label}=decodeImage(raw);
  const id='upload-'+randomUUID(),asset=metadata.parse({id,src:'/blog-media/'+id,label,mime,createdAt:new Date().toISOString()});
  await mediaStorage().write(id,bytes,mime,JSON.stringify(asset));return asset;
 }
@@ -37,8 +36,10 @@ export async function readMedia(id:string,credential?:string){
  const published=await db.$queryRaw<{content:unknown}[]>`SELECT r.content FROM BlogPost p JOIN BlogRevision r ON r.id=p.publishedRevisionId WHERE JSON_SEARCH(r.content,'one',${src}) IS NOT NULL LIMIT 100`;
  const referencesImage=(value:unknown)=>{
   const content=blogContent.parse(value);
-  return renderBlog(content).includes(`src="${src}"`)
-   || content.featuredImage?.src===src
+  const html=renderBlog(content);
+  const variants=[...html.matchAll(/\bsrcset="([^"]*)"/g)].flatMap(match=>match[1].split(',').map(item=>item.trim().split(/\s+/)[0]));
+  return html.includes(`src="${src}"`) || variants.includes(src)
+   || content.featuredImage?.src===src || content.featuredImage?.variants?.some(item=>item.src===src)
    || content.openGraphImage?.src===src
    || content.twitterImage?.src===src;
  };

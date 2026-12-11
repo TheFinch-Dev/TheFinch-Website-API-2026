@@ -51,7 +51,7 @@ export function createApiServer() {
         route='/v1/blog-media/:id';if(request.method!=='GET')throw new AccessError(messages.method,405);
         const token=request.headers.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith(authSessionCookie().name+'='))?.slice(authSessionCookie().name.length+1);
         raw=await readMedia(url.pathname.slice('/v1/blog-media/'.length),token);status=raw.status;
-      } else if (url.pathname === "/v1/blog" || url.pathname.startsWith("/v1/blog/")) {
+      } else if (url.pathname === "/v1/blog" || url.pathname.startsWith("/v1/blog/") || url.pathname === "/v1/services" || url.pathname.startsWith("/v1/services/")) {
         route = "/v1/blog/:resource";
         const token = request.headers.cookie?.split(";").map(value => value.trim()).find(value => value.startsWith(authSessionCookie().name + "="))?.slice(authSessionCookie().name.length + 1);
         const result = await routeFeature(request, url, await sessionUserId(token));
