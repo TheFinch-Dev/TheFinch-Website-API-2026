@@ -1,3 +1,4 @@
+import { messages as apiMessages } from "../lib/messages.ts";
 import type { IncomingMessage } from "node:http";
 import { authentication } from "../lib/authentication.ts";
 import { appUrl } from "../lib/mail.ts";
@@ -6,14 +7,29 @@ import { db } from "../lib/db.ts";
 import { AccessError } from "../lib/errors.ts";
 import { readJsonBody } from "../lib/json-body.ts";
 
-const authPaths = ["/sign-in/email", "/sign-out", "/get-session", "/request-password-reset", "/reset-password", "/sign-up/email"];
+const authPaths = [
+  "/sign-in/email",
+  "/sign-out",
+  "/get-session",
+  "/request-password-reset",
+  "/reset-password",
+  "/sign-up/email",
+];
 function allowedAuthPath(path: string) {
-  return authPaths.includes(path) || /^\/reset-password\/[A-Za-z0-9_-]+$/.test(path);
+  return (
+    authPaths.includes(path) || /^\/reset-password\/[A-Za-z0-9_-]+$/.test(path)
+  );
 }
 function trustedHeaders(request: IncomingMessage) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
-    if (["host", "content-length", "connection", "transfer-encoding"].includes(name) || value === undefined) continue;
+    if (
+      ["host", "content-length", "connection", "transfer-encoding"].includes(
+        name,
+      ) ||
+      value === undefined
+    )
+      continue;
     headers.set(name, Array.isArray(value) ? value.join(", ") : value);
   }
   return headers;
@@ -21,7 +37,8 @@ function trustedHeaders(request: IncomingMessage) {
 
 export async function authRequest(request: IncomingMessage, url: URL) {
   const path = url.pathname.slice("/v1/auth".length);
-  if (!allowedAuthPath(path) || !["GET", "POST"].includes(request.method ?? "")) throw new AccessError("Not found.", 404);
+  if (!allowedAuthPath(path) || !["GET", "POST"].includes(request.method ?? ""))
+    throw new AccessError(apiMessages.routeNotFound, 404);
   const headers = trustedHeaders(request);
   let body: string | undefined;
   if (request.method === "POST") {
@@ -29,7 +46,11 @@ export async function authRequest(request: IncomingMessage, url: URL) {
     body = JSON.stringify(parsed);
   }
   const target = new URL(`/api/auth${path}${url.search}`, appUrl());
-  const authRequest = new Request(target, { method: request.method, headers, ...(body === undefined ? {} : { body }) });
+  const authRequest = new Request(target, {
+    method: request.method,
+    headers,
+    ...(body === undefined ? {} : { body }),
+  });
   const response = await authentication.handler(authRequest);
   response.headers.set("Cache-Control", "private, no-store");
   response.headers.set("Referrer-Policy", "no-referrer");
@@ -42,21 +63,33 @@ export async function sessionDetails(token: string | undefined) {
     headers: new Headers({ Cookie: `${authSessionCookie().name}=${token}` }),
     query: { disableCookieCache: true },
   });
-  if (!session || session.user.id !== userId) throw new AccessError("Please sign in.", 401);
+  if (!session || session.user.id !== userId)
+    throw new AccessError(apiMessages.signInRequired, 401);
   const user = await db.user.findUnique({
     where: { id: userId },
     select: {
-      id: true, email: true, name: true, image: true, status: true,
+      id: true,
+      email: true,
+      name: true,
+      image: true,
+      status: true,
       assignments: {
         select: {
           id: true,
           roleKey: true,
-          role: { select: { key: true, name: true, permissions: { select: { permissionKey: true } } } },
+          role: {
+            select: {
+              key: true,
+              name: true,
+              permissions: { select: { permissionKey: true } },
+            },
+          },
         },
       },
     },
   });
-  if (!user || user.status !== "ACTIVE") throw new AccessError("Your account does not have active access.", 401);
+  if (!user || user.status !== "ACTIVE")
+    throw new AccessError(apiMessages.inactiveAccount, 401);
   return {
     user,
     session: { id: session.session.id, expiresAt: session.session.expiresAt },

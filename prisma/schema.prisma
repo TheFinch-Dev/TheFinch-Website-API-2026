@@ -115,6 +115,8 @@ model Permission {
 model Role {
   key         String @id
   name        String
+  description String @default("") @db.VarChar(500)
+  isSystem    Boolean @default(false)
   permissions RolePermission[]
   assignments RoleAssignment[]
   invitations Invitation[]
@@ -180,6 +182,22 @@ model RateLimit {
   key       String @id @db.VarChar(191)
   count     Int
   expiresAt DateTime
+}
+
+model ApiErrorLog {
+  id String @id @default(uuid()) @db.Char(36)
+  requestId String @db.VarChar(100)
+  method String @db.VarChar(16)
+  path String @db.VarChar(255)
+  statusCode Int
+  errorCode String @db.VarChar(64)
+  message String @db.VarChar(500)
+  stack String? @db.Text
+  userId String? @db.VarChar(191)
+  contextJson Json
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@index([requestId])
 }
 
 model Lead {
@@ -262,9 +280,12 @@ model BlogPost {
   @@index([updatedAt, id])
   @@index([position, id])
   @@index([trashedAt, scheduledAt])
+  @@index([trashedAt, createdAt, id])
 }
 
 model BlogRevision {
+  mediaIndexed Boolean @default(false)
+  mediaReferences BlogMediaReference[]
   id String @id @default(cuid())
   postId String
   actorId String
@@ -274,6 +295,23 @@ model BlogRevision {
   actor User @relation(fields: [actorId], references: [id])
   publishedFor BlogPost? @relation("PublishedRevision")
   @@index([postId, createdAt, id])
+}
+
+model BlogMediaReference {
+  revisionId String
+  mediaId String @db.VarChar(43)
+  revision BlogRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  @@id([mediaId, revisionId])
+  @@index([revisionId])
+}
+
+model BlogMediaAsset {
+  scope String @db.Char(64)
+  id String @db.VarChar(43)
+  metadata Json
+  createdAt String @db.VarChar(40)
+  @@id([scope, id])
+  @@index([scope, createdAt, id])
 }
 
 model BlogCategory {
