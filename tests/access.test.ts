@@ -70,7 +70,12 @@ test("direct roles preserve action checks, owner-only reads and live revocation"
           }),
         );
         await assert.rejects(requirePermission(db, sales.id, "admin.manage"));
-        await assert.rejects(requirePermission(db, admin.id, "crm.leads.read"));
+        assert.ok(
+          (await readAccess(admin.id)).permissions.includes("crm.leads.read"),
+        );
+        assert.ok(
+          (await readAccess(admin.id)).permissions.includes("cms.blog.read"),
+        );
       },
     );
     await t.test(

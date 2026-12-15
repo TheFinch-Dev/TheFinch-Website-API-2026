@@ -1,8 +1,24 @@
+// Permissions are an allowlist. Super Admin receives the complete reviewed set.
+export const permissionCatalog = [
+  "shell.read",
+  "admin.manage",
+  "crm.leads.read",
+  "crm.leads.create",
+  "crm.leads.read.team",
+  "crm.leads.update",
+  "cms.blog.read",
+  "cms.blog.edit",
+  "cms.blog.publish",
+  "cms.blog.design.edit",
+  "cms.blog.design.publish",
+  "cms.code.edit",
+] as const;
+
 export const roleDefinitions = {
   SUPER_ADMIN: {
     name: "Super Admin",
-    permissions: ["shell.read", "admin.manage"],
-    description: "Manage users, roles and audit history.",
+    permissions: permissionCatalog,
+    description: "Full access to CMS, CRM and Administration.",
   },
   CRM_MANAGER: {
     name: "CRM Manager",
@@ -54,20 +70,4 @@ export const roleDefinitions = {
 } as const;
 export type RoleKey = keyof typeof roleDefinitions;
 
-// Permissions are deliberately an allowlist.  Administrators can compose roles,
-// but cannot mint an action which has not been reviewed by the application.
-export const permissionCatalog = [
-  "shell.read",
-  "admin.manage",
-  "crm.leads.read",
-  "crm.leads.create",
-  "crm.leads.read.team",
-  "crm.leads.update",
-  "cms.blog.read",
-  "cms.blog.edit",
-  "cms.blog.publish",
-  "cms.blog.design.edit",
-  "cms.blog.design.publish",
-  "cms.code.edit",
-] as const;
 export type PermissionKey = (typeof permissionCatalog)[number];
