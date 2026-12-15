@@ -212,7 +212,7 @@ function image(
     ? ` srcset="${data.variants.map((item) => `${escape(item.src)} ${item.width}w`).join(", ")}" sizes="100vw"`
     : "";
   const img = `<img referrerpolicy="no-referrer" src="${escape(data.src)}" alt="${escape(data.alt)}"${srcset}/>`;
-  const imageClasses = `blog-image ${binding ? "blog-featured-image " : ""}size-${data.size ?? "full"} align-${data.alignment ?? "center"}`;
+  const imageClasses = `blog-image ${binding ? "blog-featured-image " : ""}image-size-${data.size ?? "full"} align-${data.alignment ?? "center"}`;
   return `<figure class="${imageClasses}"${attributes}>${data.href && safeLink.safeParse(data.href).success ? `<a href="${escape(data.href)}" rel="noopener noreferrer">${img}</a>` : img}${data.caption ? `<figcaption>${escape(data.caption)}</figcaption>` : ""}</figure>`;
 }
 function renderBlockMarkup(
@@ -342,6 +342,18 @@ export function renderSection(
   )
     return "";
   const spacing = `${section.spacingTop !== undefined ? `padding-top:${section.spacingTop}px;` : ""}${section.spacingBottom !== undefined ? `padding-bottom:${section.spacingBottom}px;` : ""}${section.animation?.preset && section.animation.preset !== "none" ? `--blog-animation-delay:${section.animation.delay ?? 0};` : ""}`;
+  const featureCards =
+    section.layout === "feature-cards"
+      ? section.featureCards ?? {
+          desktopColumns: 3,
+          phoneColumns: 1,
+          imageShape: "square",
+          imageFit: "cover",
+        }
+      : undefined;
+  const featureAttributes = featureCards
+    ? ` data-feature-desktop-columns="${featureCards.desktopColumns}" data-feature-phone-columns="${featureCards.phoneColumns}" data-feature-image-shape="${featureCards.imageShape}" data-feature-image-fit="${featureCards.imageFit}"`
+    : "";
   const responsive = section.responsiveOverrides,
     attributes = (["desktop", "tablet", "mobile"] as const)
       .flatMap((device) => {
@@ -361,7 +373,7 @@ export function renderSection(
   const animation = section.animation?.preset && section.animation.preset !== "none"
     ? ` data-animation="${section.animation.preset}" data-animation-delay="${section.animation.delay ?? 0}" data-animation-once="${section.animation.once !== false}"`
     : "";
-  return `<section${section.anchor ? ` id="${escape(section.anchor)}"` : ""} class="blog-section layout-${section.layout} width-${section.width} spacing-${section.spacing} background-${section.background} image-${section.imagePosition ?? "right"} mobile-${section.mobileOrder ?? "text-first"}"${attributes}${animation}${spacing ? ` style="${spacing}"` : ""}><div class="blog-columns" style="--blog-columns:${section.columns.length}">${section.columns.map((column) => `<div class="blog-column">${column.blocks.map((block) => renderBlock(block, content, allowBindings)).join("")}</div>`).join("")}</div></section>`;
+  return `<section${section.anchor ? ` id="${escape(section.anchor)}"` : ""} class="blog-section layout-${section.layout} width-${section.width} spacing-${section.spacing} background-${section.background} image-${section.imagePosition ?? "right"} mobile-${section.mobileOrder ?? "text-first"}"${featureAttributes}${attributes}${animation}${spacing ? ` style="${spacing}"` : ""}><div class="blog-columns" style="--blog-columns:${section.columns.length}">${section.columns.map((column) => `<div class="blog-column">${column.blocks.map((block) => renderBlock(block, content, allowBindings)).join("")}</div>`).join("")}</div></section>`;
 }
 export function renderBlog(input: BlogContent) {
   const content = blogContent.parse(input);

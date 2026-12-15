@@ -72,6 +72,71 @@ test("heading-derived TOC anchors stay unique and match public heading IDs", () 
   assert.ok(html.includes('<h3 id="current-view-2">'));
 });
 
+test("full-size image markup avoids Tailwind's size-full utility", () => {
+  const section = createSection("blank");
+  section.columns[0].blocks = [
+    {
+      id: "card-image",
+      type: "image",
+      data: { src: "https://thefinch.design/card.jpg", alt: "Card image" },
+    },
+  ];
+  const content = blogContent.parse({
+    ...emptyBlog(),
+    title: "Image sizing",
+    slug: "image-sizing",
+    sections: [section],
+  });
+  const html = renderBlog(content);
+  assert.ok(html.includes('class="blog-image image-size-full align-center"'));
+});
+
+test("Feature cards settings are validated and serialized for responsive rendering", () => {
+  const section = createSection("feature-cards");
+  assert.deepEqual(section.featureCards, {
+    desktopColumns: 3,
+    phoneColumns: 1,
+    imageShape: "square",
+    imageFit: "cover",
+  });
+  section.featureCards = {
+    desktopColumns: 4,
+    phoneColumns: 2,
+    imageShape: "portrait",
+    imageFit: "contain",
+  };
+  const content = blogContent.parse({
+    ...emptyBlog(),
+    title: "Feature cards",
+    slug: "feature-cards",
+    sections: [section],
+  });
+  const html = renderBlog(content);
+  assert.match(html, /data-feature-desktop-columns="4"/);
+  assert.match(html, /data-feature-phone-columns="2"/);
+  assert.match(html, /data-feature-image-shape="portrait"/);
+  assert.match(html, /data-feature-image-fit="contain"/);
+  assert.equal(
+    blogContent.safeParse({
+      ...content,
+      sections: [
+        {
+          ...section,
+          featureCards: { ...section.featureCards, desktopColumns: 5 },
+        },
+      ],
+    }).success,
+    false,
+  );
+  assert.equal(
+    blogContent.safeParse({
+      ...content,
+      sections: [{ ...section, layout: "cards" }],
+    }).success,
+    false,
+  );
+});
+
 test("default post bindings are marked for a separate site article masthead", () => {
   const content = blogContent.parse({
     ...emptyBlog(),

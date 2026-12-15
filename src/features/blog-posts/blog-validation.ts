@@ -347,6 +347,7 @@ export const sectionLayouts = [
   "blank",
   "columns",
   "cards",
+  "feature-cards",
   "gallery",
   "faq",
   "cta",
@@ -370,9 +371,17 @@ export const sectionColumns = (layout: string) =>
       ? 4
       : ["columns", "image-text"].includes(layout)
         ? 2
-        : ["cards", "gallery"].includes(layout)
+        : ["cards", "feature-cards", "gallery"].includes(layout)
           ? 3
           : 1;
+const featureCardsOptions = z
+  .object({
+    desktopColumns: z.number().int().min(2).max(4),
+    phoneColumns: z.number().int().min(1).max(2),
+    imageShape: z.enum(["square", "landscape", "portrait"]),
+    imageFit: z.enum(["cover", "contain"]),
+  })
+  .strict();
 export const blogSection = z
   .object({
     id,
@@ -381,6 +390,7 @@ export const blogSection = z
     width: z.enum(["article", "wide", "full"]),
     spacing: z.enum(["compact", "comfortable", "spacious"]),
     background: z.enum(["plain", "muted", "brand", "dark"]),
+    featureCards: featureCardsOptions.optional(),
     imagePosition: z.enum(["left", "right"]).optional(),
     mobileOrder: z.enum(["text-first", "image-first"]).optional(),
     spacingTop: z.number().int().min(0).max(160).optional(),
@@ -528,6 +538,12 @@ export const versionedBlogContent = metadata
       if (section.anchor) anchors.add(section.anchor);
       const expected = sectionColumns(section.layout);
       if (section.columns.length !== expected)
+        context.addIssue({
+          code: "custom",
+          path: ["sections"],
+          message: m.sectionInvalid,
+        });
+      if (section.layout !== "feature-cards" && section.featureCards)
         context.addIssue({
           code: "custom",
           path: ["sections"],

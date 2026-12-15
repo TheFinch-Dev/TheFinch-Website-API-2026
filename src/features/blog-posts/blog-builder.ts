@@ -107,6 +107,12 @@ export const sectionLibrary = [
     cells: 3,
   },
   {
+    layout: "feature-cards",
+    name: "Feature cards",
+    description: "Three image-led cards with title, text, and optional links",
+    cells: 3,
+  },
+  {
     layout: "gallery",
     name: "Gallery",
     description: "A responsive image grid",
@@ -388,6 +394,21 @@ export function createSection(layout: BlogSection["layout"]): BlogSection {
         paragraph("Explain the idea and its value."),
       ];
     });
+  if (layout === "feature-cards") {
+    section.featureCards = {
+      desktopColumns: 3,
+      phoneColumns: 1,
+      imageShape: "square",
+      imageFit: "cover",
+    };
+    section.columns.forEach((column, index) => {
+      column.blocks = [
+        artwork(),
+        heading("Feature " + (index + 1)),
+        paragraph("Describe the feature and its value."),
+      ];
+    });
+  }
   if (layout === "gallery")
     section.columns.forEach((column) => {
       column.blocks = [artwork()];
@@ -557,7 +578,24 @@ export function changeSectionLayout(
       ...columns.splice(count).flatMap((column) => column.blocks),
     );
   while (columns.length < count) columns.push({ id: newId(), blocks: [] });
-  return { ...section, layout, columns };
+  const { featureCards, ...rest } = section;
+  return {
+    ...rest,
+    ...(layout === "feature-cards"
+      ? {
+          featureCards:
+            featureCards ??
+            {
+              desktopColumns: 3,
+              phoneColumns: 1,
+              imageShape: "square" as const,
+              imageFit: "cover" as const,
+            },
+        }
+      : {}),
+    layout,
+    columns,
+  };
 }
 export function moveItem(
   content: BlogContent,
