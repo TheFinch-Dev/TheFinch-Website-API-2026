@@ -6,7 +6,7 @@ export { emailSchema, hashToken } from "./auth-validation.ts";
 import { z } from "zod";
 import { db } from "./db.ts";
 import { AccessError } from "./errors.ts";
-import { roleDefinitions, type RoleKey } from "./roles.ts";
+import { roleDefinitions } from "./roles.ts";
 import { requirePermission, withAccessChange, type Tx } from "./access.ts";
 import { appUrl, mailTransport } from "./mail.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
@@ -23,7 +23,7 @@ import {
   userAccessInput,
 } from "./administration-validation.ts";
 const newToken = () => randomBytes(32).toString("hex");
-const expiry = () => new Date(Date.now() + 24 * 60 * 60 * 1000);
+const expiry = () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 async function audit(
   tx: Tx,
   actor: string,
@@ -60,14 +60,22 @@ export async function seedRoles(tx: Tx) {
   }
 }
 async function deliverInvitation(id: string, token: string) {
-  const invite = await db.invitation.findUniqueOrThrow({ where: { id } });
+  const invite = await db.invitation.findUniqueOrThrow({
+    where: { id },
+    include: { role: { select: { name: true } } },
+  });
+  const inviter = await db.user.findUnique({
+    where: { id: invite.invitedBy },
+    select: { name: true, email: true },
+  });
+  const link = `${appUrl()}/accept-invite?token=${token}`;
   let delivered = true;
   try {
     await mailTransport().sendMail({
       from: process.env.EMAIL_FROM,
       to: invite.email,
-      subject: "Invitation to TheFinch",
-      text: `You have been invited to TheFinch as ${roleDefinitions[invite.roleKey as RoleKey].name}.\n\nOpen ${appUrl()}/accept?token=${token}\n\nChoose your own password to accept, or sign in if you already have an account. This single-use invitation expires in 24 hours. If you did not expect it, ignore this email.`,
+      subject: "You're invited to TheFinch Admin",
+      text: `${inviter?.name || inviter?.email || "TheFinch Admin"} invited you to TheFinch Admin.\n\nWhat you can use: ${invite.role.name}.\n\nSet your password: ${link}\n\nThis single-use link expires on ${invite.expiresAt.toISOString().slice(0, 10)}. If you did not expect it, ignore this email.`,
     });
   } catch {
     delivered = false;
@@ -86,6 +94,76 @@ async function deliverInvitation(id: string, token: string) {
       );
   });
   return { delivered };
+}
+export async function createSuperAdminSetupInvitation(emailInput: string) {
+  const email = emailSchema.parse(emailInput);
+  const token = newToken();
+  const invitationId = await withAccessChange(async (tx) => {
+    const user = await tx.user.findUnique({
+      where: { email },
+      select: { id: true, status: true },
+    });
+    if (!user || user.status !== "ACTIVE")
+      throw new AccessError(apiMessages.inactiveAccount);
+    const credential = await tx.authAccount.findFirst({
+      where: { userId: user.id, providerId: "credential", password: { not: null } },
+      select: { id: true },
+    });
+    if (credential) return null;
+    const assignments = await tx.roleAssignment.findMany({
+      where: { userId: user.id },
+      select: { roleKey: true },
+    });
+    if (
+      assignments.length !== 1 ||
+      assignments[0].roleKey !== "SUPER_ADMIN"
+    )
+      throw new AccessError(apiMessages.accessAlreadyExists, 409);
+
+    const existing = await tx.invitation.findUnique({
+      where: { pendingEmail: email },
+    });
+    if (
+      existing?.status === "PENDING" &&
+      existing.roleKey === "SUPER_ADMIN" &&
+      existing.expiresAt > new Date() &&
+      existing.deliveryStatus !== "FAILED"
+    )
+      return null;
+
+    const invitation = existing?.status === "PENDING"
+      ? await tx.invitation.update({
+          where: { id: existing.id },
+          data: {
+            roleKey: "SUPER_ADMIN",
+            tokenHash: hashToken(token),
+            expiresAt: expiry(),
+            deliveryStatus: "PENDING",
+            invitedBy: "system:seed-super-admin",
+          },
+        })
+      : await tx.invitation.create({
+          data: {
+            email,
+            pendingEmail: email,
+            roleKey: "SUPER_ADMIN",
+            tokenHash: hashToken(token),
+            expiresAt: expiry(),
+            invitedBy: "system:seed-super-admin",
+          },
+        });
+    await audit(
+      tx,
+      "system:seed-super-admin",
+      existing ? "invitation.owner_setup_resent" : "invitation.created",
+      invitation.id,
+      { roleKey: "SUPER_ADMIN" },
+    );
+    return invitation.id;
+  });
+  if (!invitationId) return null;
+  const result = await deliverInvitation(invitationId, token);
+  return { link: `${appUrl()}/accept-invite?token=${token}`, ...result };
 }
 export async function bootstrap(input: { email: string; actor: string }) {
   const email = emailSchema.parse(input.email),
@@ -305,11 +383,22 @@ export async function acceptInvitation(
       await recordPassword(tx, user.id, passwordHash, "SETUP");
     }
     userId = user!.id;
-    if (await tx.roleAssignment.count({ where: { userId } }))
-      throw new AccessError(apiMessages.accessAlreadyExists, 409);
-    await tx.roleAssignment.create({
-      data: { userId, roleKey: current.roleKey },
+    const assignments = await tx.roleAssignment.findMany({
+      where: { userId },
+      select: { roleKey: true },
     });
+    const keepsSeededSuperAdmin =
+      !credential &&
+      Boolean(passwordHash) &&
+      current.roleKey === "SUPER_ADMIN" &&
+      assignments.length === 1 &&
+      assignments[0].roleKey === "SUPER_ADMIN";
+    if (assignments.length && !keepsSeededSuperAdmin)
+      throw new AccessError(apiMessages.accessAlreadyExists, 409);
+    if (!assignments.length)
+      await tx.roleAssignment.create({
+        data: { userId, roleKey: current.roleKey },
+      });
     await tx.invitation.update({
       where: { id: current.id },
       data: {

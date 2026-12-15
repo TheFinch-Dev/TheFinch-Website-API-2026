@@ -36,6 +36,15 @@ npm run dev
 
 Invitation and password-reset messages are captured at `http://127.0.0.1:1080` and are not delivered to external mailboxes.
 
+### Development-only account setup
+
+Use `yopmail.com` addresses only for development test users. `SEED_SUPER_ADMIN_EMAIL`
+defaults to `sarojfinch@yopmail.com` for local development; `npm run seed:super-admin`
+ensures that account has only the Super Admin role without setting or printing a
+password. Change `SEED_SUPER_ADMIN_EMAIL` to a private address before going live.
+If the account has no password, the setup invitation uses the existing invite flow;
+in development, the one-time setup link is printed without other account data.
+
 The local API binds to `127.0.0.1:4000`. The Admin's `API_URL` must point to `http://127.0.0.1:4000`; both services must use the same `AUTH_URL`. `AUTH_SECRET` is API-only and must not be copied to Admin. The Admin origin stays the browser-facing authentication origin; the API issues and validates the existing Better Auth database sessions.
 
 ## Build and verification

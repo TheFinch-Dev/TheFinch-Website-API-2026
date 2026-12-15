@@ -15,6 +15,7 @@ import {
   inviteUser,
   changeInvitation,
   acceptInvitation,
+  createSuperAdminSetupInvitation,
 } from "../src/lib/administration";
 import { leadFields } from "../src/lib/lead-validation";
 import { resetTestDatabase, seedTestRoles, testUser } from "./data";
@@ -116,6 +117,50 @@ test("direct roles preserve action checks, owner-only reads and live revocation"
             submissionId: randomUUID(),
           }),
         );
+      },
+    );
+    await t.test(
+      "passwordless Super Admin setup preserves its single preassigned role",
+      async () => {
+        const email = `owner-${randomUUID()}@thefinch.test`;
+        const user = await db.user.create({
+          data: { email, name: "Owner setup" },
+        });
+        try {
+          await db.roleAssignment.create({
+            data: { userId: user.id, roleKey: "SUPER_ADMIN" },
+          });
+          const setup = await createSuperAdminSetupInvitation(email);
+          assert.ok(setup?.delivered);
+          const token = await invitationToken(email);
+
+          assert.deepEqual(
+            await acceptInvitation(undefined, token, "A9!bcdef"),
+            { accepted: true },
+          );
+          assert.deepEqual(
+            await db.roleAssignment.findMany({
+              where: { userId: user.id },
+              select: { roleKey: true },
+            }),
+            [{ roleKey: "SUPER_ADMIN" }],
+          );
+          assert.ok(
+            await db.authAccount.findUnique({
+              where: {
+                providerId_accountId: {
+                  providerId: "credential",
+                  accountId: user.id,
+                },
+              },
+              select: { id: true },
+            }),
+          );
+        } finally {
+          await db.invitation.deleteMany({ where: { email } });
+          await db.roleAssignment.deleteMany({ where: { userId: user.id } });
+          await db.user.delete({ where: { id: user.id } });
+        }
       },
     );
     await t.test(

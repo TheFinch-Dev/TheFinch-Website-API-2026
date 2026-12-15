@@ -20,7 +20,8 @@
     "inbox": "maildev --ip 127.0.0.1 --smtp 1025 --web 1080",
     "db:deploy": "tsx --env-file=.env scripts/db-deploy.ts",
     "db:check": "tsx --env-file=.env scripts/check-db.ts",
-    "bootstrap": "tsx --env-file=.env scripts/bootstrap.ts"
+    "bootstrap": "tsx --env-file=.env scripts/bootstrap.ts",
+    "seed:super-admin": "tsx --env-file=.env scripts/ensure-super-admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1188.0",

@@ -29,8 +29,8 @@ export async function latestMessage(email: string, subject: string) {
   }
 }
 export async function invitationToken(email: string) {
-  const message = await latestMessage(email, "Invitation to");
-  const token = message.text.match(/\/accept\?token=([a-f0-9]{64})/)?.[1];
+  const message = await latestMessage(email, "You're invited to TheFinch Admin");
+  const token = message.text.match(/\/accept-invite\?token=([a-f0-9]{64})/)?.[1];
   if (!token) throw new Error("Invitation token missing from email");
   return token;
 }
