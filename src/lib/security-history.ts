@@ -9,16 +9,19 @@ const historyInput = z
     loginPage: page,
     passwordPage: page,
     view: z.enum(["logins", "passwords", "both"]).default("both"),
+    userId: z.string().min(1).max(191).optional(),
   })
   .strict();
 export async function securityHistory(userId: string, raw: unknown) {
-  await requirePermission(db, userId, "admin.manage");
   const input = historyInput.parse(raw);
+  const historyUserId = input.userId ?? userId;
+  if (historyUserId !== userId)
+    await requirePermission(db, userId, "admin.manage");
   const pageSize = 25;
   const [logins, loginTotal, passwords, passwordTotal] = await Promise.all([
     input.view !== "passwords"
       ? db.loginHistory.findMany({
-          where: { userId },
+          where: { userId: historyUserId },
           orderBy: { id: "desc" },
           skip: (input.loginPage - 1) * pageSize,
           take: pageSize,
@@ -34,11 +37,11 @@ export async function securityHistory(userId: string, raw: unknown) {
         })
       : Promise.resolve([]),
     input.view !== "passwords"
-      ? db.loginHistory.count({ where: { userId } })
+      ? db.loginHistory.count({ where: { userId: historyUserId } })
       : Promise.resolve(0),
     input.view !== "logins"
       ? db.passwordHistory.findMany({
-          where: { userId },
+          where: { userId: historyUserId },
           orderBy: { id: "desc" },
           skip: (input.passwordPage - 1) * pageSize,
           take: pageSize,
@@ -46,7 +49,7 @@ export async function securityHistory(userId: string, raw: unknown) {
         })
       : Promise.resolve([]),
     input.view !== "logins"
-      ? db.passwordHistory.count({ where: { userId } })
+      ? db.passwordHistory.count({ where: { userId: historyUserId } })
       : Promise.resolve(0),
   ]);
   return {

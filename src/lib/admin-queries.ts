@@ -138,6 +138,7 @@ export async function listAdministration(
         OR: [
           { action: { contains: query.q } },
           { actor: { contains: query.q } },
+          { target: { contains: query.q } },
         ],
       }
     : {};
@@ -147,23 +148,35 @@ export async function listAdministration(
     (skip) =>
       db.auditEvent.findMany({
         where,
-        select: { id: true, actor: true, action: true, createdAt: true },
+        select: { id: true, actor: true, target: true, action: true, createdAt: true },
         orderBy: query.sort === "action" ? [{ action: query.direction }, { id: "desc" }] : query.sort === "actor" ? [{ actor: query.direction }, { id: "desc" }] : [{ createdAt: query.sort ? query.direction : "desc" }, { id: "desc" }],
         take: 25,
         skip,
       }),
   );
-  const actors = await db.user.findMany({
-    where: { id: { in: [...new Set(result.items.map((row) => row.actor))] } },
-    select: { id: true, email: true },
-  });
+  const targets = [...new Set(result.items.map((row) => row.target))];
+  const [actors, users, invitations, roles] = await Promise.all([
+    db.user.findMany({
+      where: { id: { in: [...new Set(result.items.map((row) => row.actor))] } },
+      select: { id: true, email: true },
+    }),
+    db.user.findMany({ where: { id: { in: targets } }, select: { id: true, email: true } }),
+    db.invitation.findMany({ where: { id: { in: targets } }, select: { id: true, email: true } }),
+    db.role.findMany({ where: { key: { in: targets } }, select: { key: true, name: true } }),
+  ]);
   const emails = new Map(actors.map((actor) => [actor.id, actor.email]));
+  const targetNames = new Map([
+    ...users.map((user) => [user.id, user.email] as const),
+    ...invitations.map((invite) => [invite.id, invite.email] as const),
+    ...roles.map((role) => [role.key, role.name] as const),
+  ]);
   return {
     kind: "audit" as const,
     ...result,
     items: result.items.map((event) => ({
       ...event,
       actorName: emails.get(event.actor) ?? "System",
+      targetName: targetNames.get(event.target) ?? event.target,
     })),
   };
 }
@@ -200,6 +213,7 @@ export async function administrationRecord(
       id: true,
       action: true,
       actor: true,
+      target: true,
       details: true,
       createdAt: true,
     },
@@ -209,8 +223,17 @@ export async function administrationRecord(
     where: { id: record.actor },
     select: { email: true },
   });
+  const [targetUser, targetInvitation, targetRole] = await Promise.all([
+    db.user.findUnique({ where: { id: record.target }, select: { email: true } }),
+    db.invitation.findUnique({ where: { id: record.target }, select: { email: true } }),
+    db.role.findUnique({ where: { key: record.target }, select: { name: true } }),
+  ]);
   return {
     kind: "audit" as const,
-    record: { ...record, actorName: actor?.email ?? "System" },
+    record: {
+      ...record,
+      actorName: actor?.email ?? "System",
+      targetName: targetUser?.email ?? targetInvitation?.email ?? targetRole?.name ?? record.target,
+    },
   };
 }

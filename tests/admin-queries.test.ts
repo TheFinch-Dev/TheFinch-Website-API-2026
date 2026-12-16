@@ -13,6 +13,14 @@ test("administration and owner options use bounded database pagination and curre
   try {
     const admin = await testUser("SUPER_ADMIN"),
       manager = await testUser("CRM_MANAGER");
+    await db.auditEvent.create({
+      data: {
+        actor: admin.id,
+        action: "user.access_updated",
+        target: manager.id,
+        details: {},
+      },
+    });
     for (let i = 0; i < 27; i++)
       await db.user.create({
         data: {
@@ -75,6 +83,10 @@ test("administration and owner options use bounded database pagination and curre
         );
       },
     );
+    await t.test("activity includes the target user", async () => {
+      const activity = await listAdministration(admin.id, "audit", {});
+      assert.equal(activity.items[0]?.targetName, manager.email);
+    });
     await t.test(
       "owner search is paged and excludes suspended users and roles without lead access",
       async () => {
