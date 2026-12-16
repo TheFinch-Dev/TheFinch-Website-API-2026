@@ -19,6 +19,7 @@ import {
 import { readJsonBody } from "../lib/json-body.ts";
 import { securityHistory } from "../lib/security-history.ts";
 import { changeOwnPassword, updateOwnProfile } from "../lib/profile.ts";
+import { readOwnAvatar, removeOwnAvatar, uploadOwnAvatar } from "../lib/profile-avatar.ts";
 import { appUrl } from "../lib/mail.ts";
 
 import { routeFeature } from "./router.ts";
@@ -60,6 +61,18 @@ export function createApiServer() {
             ?.slice(authSessionCookie().name.length + 1);
           body = await sessionDetails(token);
           status = 200;
+        } else if (url.pathname === "/v1/profile/avatar") {
+          route = "/v1/profile/avatar";
+          const token = request.headers.cookie?.split(";").map((value) => value.trim()).find((value) => value.startsWith(`${authSessionCookie().name}=`))?.slice(authSessionCookie().name.length + 1);
+          const userId = (actorId = await sessionUserId(token));
+          if (request.method === "GET") { raw = await readOwnAvatar(userId); status = raw.status; }
+          else {
+            if (request.headers.origin !== appUrl()) throw new AccessError(apiMessages.originDenied, 403);
+            if (request.method === "PUT") body = await uploadOwnAvatar(userId, await readJsonBody(request.iterator({ destroyOnReturn: false }), request.headers["content-type"], 2_800_000));
+            else if (request.method === "DELETE") body = await removeOwnAvatar(userId);
+            else { response.setHeader("Allow", "GET, PUT, DELETE"); throw new AccessError(messages.method, 405); }
+            status = 200;
+          }
         } else if (url.pathname === "/v1/profile" || url.pathname === "/v1/profile/password") {
           route = url.pathname === "/v1/profile/password" ? "/v1/profile/password" : "/v1/profile";
           if (request.method !== "PUT") {

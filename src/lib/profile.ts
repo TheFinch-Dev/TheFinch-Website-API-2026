@@ -7,15 +7,14 @@ import { lockPasswordUser, preventPasswordReuse, recordPassword } from "./passwo
 
 const profileInput = z.object({
   name: z.string().trim().min(1, "Enter your name.").max(120, "Keep your name to 120 characters or fewer."),
-  image: z.string().url("Use a valid image URL.").max(191).refine(value => new URL(value).protocol === "https:", "Use an HTTPS image URL.").nullable().optional(),
 }).strict();
 
 /** Updates only the signed-in user's presentation name. The email remains the
  * verified account identity and is deliberately not part of this input. */
 export async function updateOwnProfile(userId: string, input: unknown) {
-  const { name, image } = profileInput.parse(input);
+  const { name } = profileInput.parse(input);
   return db.$transaction(async (tx) => {
-    const user = await tx.user.update({ where: { id: userId }, data: { name, ...(image === undefined ? {} : { image }) }, select: { id: true, name: true, email: true, image: true } });
+    const user = await tx.user.update({ where: { id: userId }, data: { name }, select: { id: true, name: true, email: true, image: true } });
     await tx.auditEvent.create({ data: { actor: userId, action: "profile.name_updated", target: userId, details: {} } });
     return { user };
   });
